@@ -1,0 +1,68 @@
+
+/* =========================================
+   REVENUELENS - APPLICATION STYLES
+========================================= */
+
+.App {
+  min-height: 100vh;
+}
+
+/* Main application content */
+
+.app-content {
+  min-height: 100vh;
+  background-color: var(--color-background);
+}
+
+/* Page content wrapper */
+
+.page-container {
+  width: 100%;
+  padding: 28px 32px;
+}
+
+/* Page headings */
+
+.page-title {
+  font-size: 25px;
+  font-weight: 600;
+  color: var(--color-charcoal);
+  margin-bottom: 6px;
+}
+
+.page-description {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  margin-bottom: 24px;
+}
+
+/* Common section spacing */
+
+.section {
+  margin-bottom: 28px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+/* Responsive layouts */
+
+@media (max-width: 768px) {
+  .page-container {
+    padding: 20px 16px;
+  }
+
+  .page-title {
+    font-size: 22px;
+  }
+
+  .section-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

@@ -1,0 +1,233 @@
+
+/* =========================================
+   REVENUELENS - DASHBOARD
+========================================= */
+
+.dashboard-page {
+  width: 100%;
+}
+
+/* Date filter */
+
+.dashboard-date-filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 13px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-charcoal);
+  font-size: 12px;
+}
+
+/* KPI grid */
+
+.dashboard-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 28px;
+}
+
+.dashboard-stat-card {
+  padding: 21px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.stat-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.stat-card-title {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.stat-card-icon {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #F0F3F5;
+  color: var(--color-slate);
+  border-radius: var(--radius-md);
+}
+
+.stat-card-value {
+  margin-top: 15px;
+  font-size: 23px;
+  font-weight: 600;
+  color: var(--color-charcoal);
+  overflow-wrap: anywhere;
+}
+
+.stat-card-change {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.stat-card-change.positive {
+  color: var(--color-green);
+}
+
+.stat-card-change.negative {
+  color: var(--color-red);
+}
+
+.stat-change-label {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+/* Section headings */
+
+.dashboard-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.dashboard-section-heading h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.dashboard-section-heading p {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+/* Revenue chart */
+
+.dashboard-chart-section {
+  margin-bottom: 28px;
+}
+
+.dashboard-chart-card {
+  padding: 22px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.chart-summary span {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.chart-summary h2 {
+  margin-top: 5px;
+  font-size: 24px;
+}
+
+.revenue-chart {
+  width: 100%;
+  height: 280px;
+  margin-top: 20px;
+}
+
+/* Transactions */
+
+.dashboard-transactions-section {
+  margin-bottom: 28px;
+}
+
+.dashboard-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.dashboard-table th {
+  padding: 15px 18px;
+  background: #F7F8F6;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dashboard-table td {
+  padding: 16px 18px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-charcoal);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.transaction-id {
+  color: var(--color-slate) !important;
+  font-weight: 600;
+}
+
+.transaction-amount {
+  font-weight: 600;
+}
+
+.transaction-status {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.transaction-status.completed {
+  color: var(--color-green);
+  background: #EDF4EF;
+}
+
+.transaction-status.pending {
+  color: var(--color-amber);
+  background: #F8F1E7;
+}
+
+/* Responsive */
+
+@media (max-width: 1100px) {
+  .dashboard-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-stats-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .dashboard-stat-card {
+    padding: 17px;
+  }
+
+  .dashboard-chart-card {
+    padding: 15px;
+  }
+
+  .revenue-chart {
+    height: 240px;
+  }
+}

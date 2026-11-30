@@ -1,0 +1,257 @@
+
+/* =========================================
+   REVENUELENS - BUSINESSES
+========================================= */
+
+.businesses-page {
+  width: 100%;
+}
+
+/* Toolbar */
+
+.businesses-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 24px;
+}
+
+.businesses-search {
+  width: 330px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+}
+
+.businesses-search input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-charcoal);
+  font-size: 13px;
+}
+
+.businesses-count {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+/* Business cards */
+
+.businesses-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.business-card {
+  padding: 22px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.business-card.selected {
+  border-color: var(--color-green);
+}
+
+.business-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.business-icon {
+  width: 43px;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #EDF2EE;
+  color: var(--color-green);
+  border-radius: var(--radius-md);
+}
+
+.business-active-badge {
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #EDF4EF;
+  color: var(--color-green);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.business-card h3 {
+  font-size: 16px;
+  margin-bottom: 5px;
+}
+
+.business-industry {
+  display: inline-block;
+  color: var(--color-slate);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.business-description {
+  min-height: 40px;
+  margin-top: 13px;
+  font-size: 12px;
+}
+
+.business-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 19px 0;
+  padding: 15px 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.business-details div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.business-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.business-view-button,
+.business-delete-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.business-view-button {
+  color: var(--color-navy);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.business-delete-button {
+  padding: 8px;
+  color: var(--color-red);
+  border-radius: var(--radius-sm);
+}
+
+.business-delete-button:hover {
+  background: #FAEEEE;
+}
+
+.business-select-button {
+  width: 100%;
+  margin-top: 16px;
+  padding: 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  color: var(--color-navy);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.business-select-button:hover {
+  background: var(--color-background);
+}
+
+/* Empty state */
+
+.businesses-empty {
+  padding: 60px 20px;
+  text-align: center;
+  color: var(--color-text-secondary);
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.businesses-empty svg {
+  margin: 0 auto 15px;
+}
+
+.businesses-empty h3 {
+  margin-bottom: 7px;
+}
+
+.businesses-empty p {
+  font-size: 12px;
+}
+
+/* Details modal */
+
+.business-detail-content h3 {
+  margin-bottom: 8px;
+}
+
+.business-detail-content > p {
+  margin-bottom: 20px;
+  font-size: 13px;
+}
+
+.business-detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 12px;
+}
+
+.business-detail-row strong {
+  color: var(--color-charcoal);
+}
+
+.business-detail-row span {
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+.business-submit {
+  width: 100%;
+}
+
+/* Responsive */
+
+@media (max-width: 1100px) {
+  .businesses-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .businesses-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .businesses-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .businesses-search {
+    width: 100%;
+  }
+}

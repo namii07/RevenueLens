@@ -1,0 +1,27 @@
+
+.main-layout {
+  min-height: 100vh;
+}
+
+.main-layout-content {
+  min-height: 100vh;
+  margin-left: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+}
+
+.main-page-content {
+  flex: 1;
+  padding: 28px 30px;
+  background: var(--color-background);
+}
+
+@media (max-width: 768px) {
+  .main-layout-content {
+    margin-left: 0;
+  }
+
+  .main-page-content {
+    padding: 20px 16px;
+  }
+}

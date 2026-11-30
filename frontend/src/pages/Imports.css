@@ -1,0 +1,330 @@
+
+/* =========================================
+   REVENUELENS - DATA IMPORTS
+========================================= */
+
+.imports-page {
+  width: 100%;
+}
+
+/* Summary */
+
+.imports-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 25px;
+}
+
+.import-summary-card {
+  padding: 19px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.import-summary-card span {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.import-summary-card h3 {
+  margin-top: 8px;
+  color: var(--color-charcoal);
+  font-size: 23px;
+}
+
+/* Sections */
+
+.import-upload-section,
+.import-history-section {
+  margin-bottom: 25px;
+  padding: 23px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.import-section-heading {
+  margin-bottom: 20px;
+}
+
+.import-section-heading h3 {
+  color: var(--color-charcoal);
+  font-size: 16px;
+  margin-bottom: 6px;
+}
+
+.import-section-heading p {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+/* Import type */
+
+.import-type-field {
+  max-width: 320px;
+  margin-bottom: 20px;
+}
+
+.import-type-field select {
+  margin-top: 8px;
+}
+
+/* Dropzone */
+
+.import-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 38px 20px;
+  text-align: center;
+  border: 1.5px dashed #B9C5CD;
+  border-radius: var(--radius-lg);
+  background: #FAFBFA;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.import-dropzone.dragging {
+  border-color: var(--color-slate);
+  background: #EDF1F4;
+}
+
+.import-upload-icon {
+  width: 49px;
+  height: 49px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 15px;
+  color: var(--color-navy);
+  background: #EDF1F4;
+  border-radius: 50%;
+}
+
+.import-dropzone h3 {
+  color: var(--color-charcoal);
+  font-size: 14px;
+  margin-bottom: 7px;
+}
+
+.import-dropzone p {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  margin-bottom: 15px;
+}
+
+.import-browse-button {
+  padding: 9px 18px;
+  color: var(--color-navy);
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.import-browse-button:hover {
+  background: #EDF1F4;
+}
+
+.import-file-hint {
+  margin-top: 15px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+/* Selected file */
+
+.selected-import-file {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-top: 17px;
+  padding: 13px 15px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.selected-file-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--color-slate);
+}
+
+.selected-file-info div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.selected-file-info strong {
+  overflow-wrap: anywhere;
+  color: var(--color-charcoal);
+  font-size: 12px;
+}
+
+.selected-file-info span {
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.selected-import-file > button {
+  padding: 7px;
+  color: var(--color-red);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.import-upload-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+/* History table */
+
+.import-history-table-container {
+  overflow-x: auto;
+}
+
+.import-history-table {
+  width: 100%;
+  min-width: 950px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.import-history-table th {
+  padding: 14px;
+  color: var(--color-text-secondary);
+  background: #F7F8F6;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.import-history-table td {
+  padding: 15px 14px;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.import-history-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.import-file-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--color-slate);
+}
+
+.import-file-name strong {
+  color: var(--color-charcoal);
+  font-size: 11px;
+}
+
+.import-success-count {
+  color: var(--color-green) !important;
+  font-weight: 600;
+}
+
+.import-failed-count {
+  color: var(--color-red) !important;
+  font-weight: 600;
+}
+
+.import-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.import-status.completed {
+  color: var(--color-green);
+  background: #EDF4EF;
+}
+
+.import-status.processing {
+  color: var(--color-amber);
+  background: #F8F1E6;
+}
+
+.import-status.failed {
+  color: var(--color-red);
+  background: #FAEEEE;
+}
+
+.import-delete-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  color: var(--color-red);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.import-delete-button:hover {
+  background: #FAEEEE;
+}
+
+/* Empty state */
+
+.imports-empty {
+  padding: 45px 20px;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.imports-empty svg {
+  margin: 0 auto 12px;
+}
+
+.imports-empty h3 {
+  margin-bottom: 7px;
+  color: var(--color-charcoal);
+}
+
+.imports-empty p {
+  font-size: 12px;
+}
+
+/* Responsive */
+
+@media (max-width: 750px) {
+  .imports-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .import-upload-section,
+  .import-history-section {
+    padding: 17px;
+  }
+}
+
+@media (max-width: 500px) {
+  .import-dropzone {
+    padding: 28px 12px;
+  }
+}
