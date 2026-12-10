@@ -48,16 +48,17 @@ class RevenueLensServicesTests {
         assertTrue(analystService.isDatabaseQuestion("What is my average order value?"));
 
         assertFalse(analystService.isDatabaseQuestion("What was the total revenue in Q3 2026?"));
+        assertFalse(analystService.isDatabaseQuestion("What was the total revenue in Q3?"));
         assertFalse(analystService.isDatabaseQuestion("What were the major expenses mentioned in the uploaded report?"));
         assertFalse(analystService.isDatabaseQuestion("What is the Q4 revenue target?"));
         assertFalse(analystService.isDatabaseQuestion("Summarize the uploaded business report."));
 
         when(analyticsService.getDashboardSummary(1L, "u@test.com"))
                 .thenReturn(new DashboardSummaryDTO(
-                        new BigDecimal("15000.00"),
-                        new BigDecimal("9000.00"),
-                        new BigDecimal("6000.00"),
-                        new BigDecimal("40.00"),
+                        new BigDecimal("4500000.00"),
+                        new BigDecimal("2500000.00"),
+                        new BigDecimal("2000000.00"),
+                        new BigDecimal("44.44"),
                         3L, 10L, 2L));
         when(analyticsService.getDashboardSummaryByDateRange(eq(1L), any(), any(), eq("u@test.com")))
                 .thenReturn(new DashboardSummaryDTO(
@@ -70,7 +71,8 @@ class RevenueLensServicesTests {
         Map<String, Object> answer = analystService.answerDatabaseQuestion(
                 1L, "Acme Corp", "u@test.com", "What is my average order value?", null);
         assertEquals("DATABASE", answer.get("route"));
-        assertTrue(String.valueOf(answer.get("answer")).contains("5,000.00"));
+        assertTrue(String.valueOf(answer.get("answer")).contains("₹15,00,000.00"));
+        assertTrue(String.valueOf(answer.get("answer")).contains("₹45,00,000.00"));
         assertFalse(((List<?>) answer.get("sources")).isEmpty());
 
         Map<String, Object> monthAnswer = analystService.answerDatabaseQuestion(

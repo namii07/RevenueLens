@@ -3,12 +3,15 @@ import io
 import json
 import logging
 import os
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+import chromadb
+from chromadb.config import Settings as ChromaSettings
 import fitz
 from docx import Document as DocxDocument
 from dotenv import load_dotenv
@@ -120,6 +123,7 @@ def initialize_database() -> None:
 initialize_database()
 
 _embeddings = None
+_chroma_client = None
 _vectorstore = None
 
 
@@ -130,10 +134,21 @@ def get_embeddings():
     return _embeddings
 
 
+def get_chroma_client():
+    global _chroma_client
+    if _chroma_client is None:
+        _chroma_client = chromadb.PersistentClient(
+            path=str(CHROMA_DIRECTORY),
+            settings=ChromaSettings(anonymized_telemetry=False),
+        )
+    return _chroma_client
+
+
 def get_vectorstore() -> Chroma:
     global _vectorstore
     if _vectorstore is None:
         _vectorstore = Chroma(
+            client=get_chroma_client(),
             collection_name="revenuelens_documents",
             embedding_function=get_embeddings(),
             persist_directory=str(CHROMA_DIRECTORY),
@@ -163,6 +178,11 @@ def validate_scope(
         raise HTTPException(status_code=403, detail="Business scope mismatch")
 
 
+def normalize_currency_artifacts(text: str) -> str:
+    # Fix PDF font-encoding artifact where ₹ extracts as 'I' before Indian-grouped amounts (e.g. I45,00,000 -> ₹45,00,000)
+    return re.sub(r"(?<![A-Za-z0-9])I(?=\d{1,3}(?:,\d{2,3})+(?:\.\d+)?)", "₹", text)
+
+
 def extract_pdf(file_bytes: bytes) -> list[tuple[int, str]]:
     pages = []
     try:
@@ -170,7 +190,7 @@ def extract_pdf(file_bytes: bytes) -> list[tuple[int, str]]:
             if pdf.needs_pass:
                 raise ValueError("Password-protected PDF files are not supported")
             for page_number, page in enumerate(pdf, start=1):
-                text = page.get_text("text").strip()
+                text = normalize_currency_artifacts(page.get_text("text").strip())
                 if text:
                     pages.append((page_number, text))
     except HTTPException:
@@ -198,7 +218,7 @@ def extract_docx(file_bytes: bytes) -> list[tuple[int, str]]:
             if row_text:
                 blocks.append(row_text)
 
-    combined = "\n".join(blocks).strip()
+    combined = normalize_currency_artifacts("\n".join(blocks).strip())
     return [(1, combined)] if combined else []
 
 
@@ -209,14 +229,15 @@ def extract_txt(file_bytes: bytes) -> list[tuple[int, str]]:
         text = file_bytes.decode("utf-8-sig").strip()
     except UnicodeDecodeError:
         text = file_bytes.decode("cp1252", errors="replace").strip()
+    text = normalize_currency_artifacts(text)
     return [(1, text)] if text else []
 
 
 def build_scope_filter(user_id: str, business_id: str) -> dict:
     return {
         "$and": [
-            {"user_id": str(user_id)},
-            {"business_id": str(business_id)},
+            {"user_id": str(user_id).strip()},
+            {"business_id": str(business_id).strip()},
         ]
     }
 
@@ -258,6 +279,8 @@ async def upload_document(
     x_revenuelens_business_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Business-Id"),
 ):
     verify_internal_token(x_revenuelens_service_token)
+    user_id = str(user_id).strip()
+    business_id = str(business_id).strip()
     validate_scope(user_id, business_id, x_revenuelens_user_id, x_revenuelens_business_id)
 
     file_name = Path(file.filename or "").name
@@ -337,7 +360,15 @@ async def upload_document(
         if not chunks:
             raise ValueError("The document did not produce any text chunks")
 
-        get_vectorstore().add_documents(chunks, ids=chunk_ids)
+        vectorstore = get_vectorstore()
+        vectorstore.add_documents(chunks, ids=chunk_ids)
+
+        persisted = vectorstore._collection.get(ids=chunk_ids, include=[])
+        persisted_ids = persisted.get("ids") or []
+        if len(persisted_ids) != len(chunk_ids):
+            raise RuntimeError(
+                f"Vector persistence verification failed: expected {len(chunk_ids)} chunks, stored {len(persisted_ids)}"
+            )
 
         with db() as connection:
             connection.execute(
@@ -386,6 +417,8 @@ def list_documents(
     x_revenuelens_business_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Business-Id"),
 ):
     verify_internal_token(x_revenuelens_service_token)
+    user_id = str(user_id).strip()
+    business_id = str(business_id).strip()
     validate_scope(user_id, business_id, x_revenuelens_user_id, x_revenuelens_business_id)
     with db() as connection:
         rows = connection.execute(
@@ -406,6 +439,8 @@ def delete_document(
     x_revenuelens_business_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Business-Id"),
 ):
     verify_internal_token(x_revenuelens_service_token)
+    user_id = str(user_id).strip()
+    business_id = str(business_id).strip()
     validate_scope(user_id, business_id, x_revenuelens_user_id, x_revenuelens_business_id)
 
     with db() as connection:
@@ -449,6 +484,7 @@ def generate_answer(question: str, history: list[dict], context: str) -> str:
         prompt = f"""You are RevenueLens AI, a corporate financial and business document analyst.
 Answer the user's question using ONLY the retrieved document context below.
 Use exact figures, targets, dates, and facts present in the document context.
+Preserve Indian Rupee formatting using the ₹ symbol and Indian digit grouping where applicable (e.g., ₹45,00,000).
 Do NOT invent numbers or rely on external knowledge outside the provided context.
 If the answer cannot be found in the retrieved context, respond clearly with:
 'I could not find that information in the uploaded documents.'
@@ -485,32 +521,48 @@ def chat(
     x_revenuelens_business_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Business-Id"),
 ):
     verify_internal_token(x_revenuelens_service_token)
-    validate_scope(request.user_id, request.business_id, x_revenuelens_user_id, x_revenuelens_business_id)
+    user_id = str(request.user_id).strip()
+    business_id = str(request.business_id).strip()
+    validate_scope(user_id, business_id, x_revenuelens_user_id, x_revenuelens_business_id)
 
     conversation_id = request.conversation_id or str(uuid.uuid4())
+    scope_filter = build_scope_filter(user_id, business_id)
 
     with db() as connection:
         owned_count = connection.execute(
             "SELECT COUNT(*) FROM documents WHERE user_id=? AND business_id=? AND status='COMPLETED'",
-            (str(request.user_id), str(request.business_id)),
+            (user_id, business_id),
         ).fetchone()[0]
 
-    if owned_count == 0:
+    vectorstore = get_vectorstore()
+    scoped_vectors = vectorstore._collection.get(where=scope_filter, include=[])
+    scoped_vector_count = len(scoped_vectors.get("ids") or [])
+
+    if owned_count == 0 and scoped_vector_count == 0:
         answer = "I could not find any indexed documents for this business. Please upload a PDF, DOCX, or TXT document first."
         sources = []
+    elif owned_count > 0 and scoped_vector_count == 0:
+        logger.error("Index mismatch for user=%s business=%s: %s COMPLETED docs in SQLite but 0 vectors in ChromaDB", user_id, business_id, owned_count)
+        raise HTTPException(
+            status_code=500,
+            detail="Indexed vector data for this business is missing in ChromaDB. Please re-upload the document.",
+        )
     else:
         try:
-            vectorstore = get_vectorstore()
+            search_k = max(8, min(20, scoped_vector_count))
             matches = vectorstore.similarity_search_with_score(
                 request.question,
-                k=8,
-                filter=build_scope_filter(request.user_id, request.business_id),
+                k=search_k,
+                filter=scope_filter,
             )
         except Exception as exc:
             logger.exception("Vector retrieval failed: %s", exc)
             raise HTTPException(status_code=500, detail=f"Document retrieval failed: {exc}")
 
-        relevant = [(document, score) for document, score in matches if score <= 1.35]
+        q_lower = request.question.lower()
+        is_overview = any(tok in q_lower for tok in ("summarize", "summary", "overview", "highlight", "key point", "takeaway", "about"))
+        threshold = 1.80 if is_overview else 1.72
+        relevant = [(document, score) for document, score in matches if score <= threshold]
 
         if not relevant:
             answer = "I could not find that information in the uploaded documents."
@@ -519,11 +571,12 @@ def chat(
             context_blocks = []
             sources = []
             seen_sources = set()
-            for document, _score in relevant:
+            for document, _score in relevant[:8]:
                 metadata = document.metadata
                 file_label = metadata.get("file_name", "Unknown document")
                 page_label = str(metadata.get("page_number", "1"))
-                context_blocks.append(f"[{file_label} | Page {page_label}]\n{document.page_content}")
+                cleaned_content = normalize_currency_artifacts(document.page_content)
+                context_blocks.append(f"[{file_label} | Page {page_label}]\n{cleaned_content}")
                 key = (file_label, page_label)
                 if key not in seen_sources:
                     seen_sources.add(key)
@@ -541,7 +594,7 @@ def chat(
         ):
             connection.execute(
                 "INSERT INTO chat_messages (id,conversation_id,user_id,business_id,role,content,sources,created_at) VALUES (?,?,?,?,?,?,?,?)",
-                (str(uuid.uuid4()), conversation_id, str(request.user_id), str(request.business_id), role, content, json.dumps(message_sources), now),
+                (str(uuid.uuid4()), conversation_id, user_id, business_id, role, content, json.dumps(message_sources), now),
             )
 
     return {"conversationId": conversation_id, "answer": answer, "sources": sources, "route": "RAG"}
@@ -557,6 +610,8 @@ def chat_history(
     x_revenuelens_business_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Business-Id"),
 ):
     verify_internal_token(x_revenuelens_service_token)
+    user_id = str(user_id).strip()
+    business_id = str(business_id).strip()
     validate_scope(user_id, business_id, x_revenuelens_user_id, x_revenuelens_business_id)
     with db() as connection:
         rows = connection.execute(

@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.temporal.IsoFields;
 import java.util.List;
@@ -23,7 +22,7 @@ public class AiAnalystService {
     private static final Pattern EXPLICIT_DOC_PATTERN = Pattern.compile(
             "\\b(upload(?:ed)?|document(?:s)?|doc|pdf|docx|txt|file(?:s)?|report(?:s)?|"
                     + "summari[sz]e|summary|target(?:s)?|expense(?:s)?|budget|forecast|projection|"
-                    + "mentioned|according to|clause|policy|notes?)\\b|\\bq[1-4]\\s*20\\d{2}\\b|\\bfy\\s*20\\d{2}\\b",
+                    + "mentioned|according to|clause|policy|notes?)\\b|\\bq[1-4](?:\\s*20\\d{2})?\\b|\\bfy\\s*20\\d{2}\\b",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -388,9 +387,29 @@ public class AiAnalystService {
     }
 
     private String formatCurrency(BigDecimal value) {
-        BigDecimal safe = value == null ? BigDecimal.ZERO : value;
-        NumberFormat nf = NumberFormat.getCurrencyInstance(new Locale("en", "IN"));
-        return nf.format(safe);
+        BigDecimal safe = (value == null ? BigDecimal.ZERO : value).setScale(2, RoundingMode.HALF_UP);
+        boolean negative = safe.signum() < 0;
+        String plain = safe.abs().toPlainString();
+        int dot = plain.indexOf('.');
+        String intPart = dot >= 0 ? plain.substring(0, dot) : plain;
+        String fracPart = dot >= 0 ? plain.substring(dot) : ".00";
+
+        String grouped;
+        if (intPart.length() <= 3) {
+            grouped = intPart;
+        } else {
+            String lastThree = intPart.substring(intPart.length() - 3);
+            String rest = intPart.substring(0, intPart.length() - 3);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < rest.length(); i++) {
+                if (i > 0 && (rest.length() - i) % 2 == 0) {
+                    sb.append(',');
+                }
+                sb.append(rest.charAt(i));
+            }
+            grouped = sb.append(',').append(lastThree).toString();
+        }
+        return (negative ? "-₹" : "₹") + grouped + fracPart;
     }
 
     private record DateWindow(boolean filtered, LocalDate startDate, LocalDate endDate, String label) {}
