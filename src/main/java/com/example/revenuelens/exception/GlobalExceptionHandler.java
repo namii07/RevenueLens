@@ -1,10 +1,12 @@
-
 package com.example.revenuelens.exception;
 
 import com.example.revenuelens.dto.ApiErrorDTO;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -16,6 +18,8 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     // Handle validation errors
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -70,16 +74,39 @@ public class GlobalExceptionHandler {
                 request);
     }
 
+    // Handle database constraint violations cleanly
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorDTO> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception,
+            HttpServletRequest request) {
+
+        return createErrorResponse(
+                HttpStatus.CONFLICT,
+                "Operation conflicts with existing records or references.",
+                request);
+    }
+
     // Handle unexpected runtime errors
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ApiErrorDTO> handleRuntimeException(
             RuntimeException exception,
             HttpServletRequest request) {
 
+        logger.error("Unhandled runtime exception on {}", request.getRequestURI(), exception);
         return createErrorResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred",
                 request);
+    }
+
+    // Handle ResponseStatusException for proper 401 responses
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ApiErrorDTO> handleResponseStatusException(
+            org.springframework.web.server.ResponseStatusException exception,
+            HttpServletRequest request) {
+        HttpStatus status = HttpStatus.resolve(exception.getStatusCode().value());
+        if (status == null) status = HttpStatus.INTERNAL_SERVER_ERROR;
+        return createErrorResponse(status, exception.getReason(), request);
     }
 
     // Build a consistent error response

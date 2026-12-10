@@ -37,6 +37,9 @@ public class Customer {
 
     private String phone;
 
+    @Column(length = 50)
+    private String type = "Individual";
+
     private LocalDateTime createdAt = LocalDateTime.now();
 
     @ManyToOne(fetch = FetchType.LAZY)

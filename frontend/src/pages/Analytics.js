@@ -1,5 +1,4 @@
-
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -21,41 +20,15 @@ import {
   IndianRupee,
   ShoppingBag,
   Users,
+  AlertCircle,
+  Repeat,
+  Receipt,
 } from "lucide-react";
 
 import PageHeader from "../components/layout/PageHeader";
 import "./Analytics.css";
-
-const revenueData = [
-  { month: "Jan", revenue: 42000, profit: 14000 },
-  { month: "Feb", revenue: 48000, profit: 17000 },
-  { month: "Mar", revenue: 45000, profit: 15000 },
-  { month: "Apr", revenue: 61000, profit: 22000 },
-  { month: "May", revenue: 55000, profit: 19000 },
-  { month: "Jun", revenue: 72000, profit: 28000 },
-  { month: "Jul", revenue: 68000, profit: 25000 },
-  { month: "Aug", revenue: 81000, profit: 32000 },
-  { month: "Sep", revenue: 76000, profit: 29000 },
-  { month: "Oct", revenue: 92000, profit: 38000 },
-  { month: "Nov", revenue: 105000, profit: 44000 },
-  { month: "Dec", revenue: 115000, profit: 49000 },
-];
-
-const productData = [
-  { name: "Headphones", revenue: 85000 },
-  { name: "Smart Watches", revenue: 72000 },
-  { name: "Office Chairs", revenue: 61000 },
-  { name: "Notebooks", revenue: 38000 },
-  { name: "Accessories", revenue: 29000 },
-];
-
-const regionData = [
-  { name: "Tamil Nadu", value: 35 },
-  { name: "Karnataka", value: 25 },
-  { name: "Kerala", value: 18 },
-  { name: "Maharashtra", value: 14 },
-  { name: "Others", value: 8 },
-];
+import analyticsService from "../services/analyticsService";
+import { useBusiness } from "../context/BusinessContext";
 
 const pieColors = [
   "#172B3A",
@@ -72,27 +45,163 @@ const formatCurrency = (value) =>
     maximumFractionDigits: 0,
   }).format(value);
 
-const currencyAxis = (value) =>
-  `₹${(value / 1000).toFixed(0)}k`;
+const currencyAxis = (value) => `₹${(value / 1000).toFixed(0)}k`;
+
+function resolveDateRange(label) {
+  const today = new Date();
+  const fmt = (d) => d.toISOString().slice(0, 10);
+  if (label === "This Month") {
+    return {
+      filtered: true,
+      startDate: fmt(new Date(today.getFullYear(), today.getMonth(), 1)),
+      endDate: fmt(today),
+    };
+  }
+  if (label === "Last 30 Days") {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 29);
+    return { filtered: true, startDate: fmt(start), endDate: fmt(today) };
+  }
+  if (label === "Last 90 Days") {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 89);
+    return { filtered: true, startDate: fmt(start), endDate: fmt(today) };
+  }
+  if (label === "This Year") {
+    return {
+      filtered: true,
+      startDate: fmt(new Date(today.getFullYear(), 0, 1)),
+      endDate: fmt(today),
+    };
+  }
+  return { filtered: false, startDate: "2000-01-01", endDate: fmt(today) };
+}
 
 function Analytics() {
-  const [dateRange, setDateRange] = useState("This Year");
+  const { activeBusinessId, activeBusiness } = useBusiness();
+  const [summary, setSummary] = useState(null);
+  const [insights, setInsights] = useState(null);
+  const [liveRevenueData, setLiveRevenueData] = useState([]);
+  const [liveProductData, setLiveProductData] = useState([]);
+  const [categoryData, setCategoryData] = useState([]);
+  const [regionData, setRegionData] = useState([]);
+  const [analyticsError, setAnalyticsError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [dateRange, setDateRange] = useState("All Time");
+
+  useEffect(() => {
+    if (!activeBusinessId) {
+      setSummary(null);
+      setInsights(null);
+      setLiveRevenueData([]);
+      setLiveProductData([]);
+      setCategoryData([]);
+      setRegionData([]);
+      return;
+    }
+
+    const businessId = Number(activeBusinessId);
+    const range = resolveDateRange(dateRange);
+    setLoading(true);
+    setAnalyticsError("");
+
+    Promise.all([
+      range.filtered
+        ? analyticsService.dashboardFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.dashboard(businessId),
+      analyticsService.revenueTrend(businessId, range.startDate, range.endDate),
+      range.filtered
+        ? analyticsService.productsFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.products(businessId),
+      range.filtered
+        ? analyticsService.regionsFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.regions(businessId),
+      range.filtered
+        ? analyticsService.categoriesFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.categories(businessId),
+      range.filtered
+        ? analyticsService.insightsFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.insights(businessId),
+    ])
+      .then(([dashboard, trend, products, regions, categories, bizInsights]) => {
+        setSummary(dashboard);
+        setInsights(bizInsights);
+        setLiveRevenueData(
+          (trend || []).map((item) => ({
+            month: item.date,
+            revenue: Number(item.revenue || 0),
+            profit: Number(item.profit || 0),
+          }))
+        );
+        setLiveProductData(
+          (products || []).map((item) => ({
+            name: item.productName,
+            revenue: Number(item.totalRevenue || item.revenue || 0),
+          }))
+        );
+        setCategoryData(
+          (categories || []).map((item) => ({
+            name: item.category || "General",
+            revenue: Number(item.totalRevenue || 0),
+            profit: Number(item.totalProfit || 0),
+          }))
+        );
+        const totalRevenue =
+          (regions || []).reduce((acc, r) => acc + Number(r.totalRevenue || r.revenue || 0), 0) || 1;
+        setRegionData(
+          (regions || []).map((item) => {
+            const rev = Number(item.totalRevenue || item.revenue || 0);
+            return {
+              name: item.region || "General",
+              value: Number(((rev / totalRevenue) * 100).toFixed(1)),
+              revenue: rev,
+              orders: Number(item.totalOrders || 0),
+            };
+          })
+        );
+      })
+      .catch((error) =>
+        setAnalyticsError(
+          error.response?.data?.message || "Unable to load analytics."
+        )
+      )
+      .finally(() => setLoading(false));
+  }, [activeBusinessId, dateRange]);
+
+  const formatGrowth = (val) => {
+    if (val === null || val === undefined) return "No prior baseline";
+    const num = Number(val);
+    return `${num >= 0 ? "+" : ""}${num.toFixed(1)}% vs prior`;
+  };
 
   return (
     <div className="analytics-page">
       <PageHeader
         title="Analytics"
-        description="Explore revenue trends and gain insights into your business performance."
+        description={
+          activeBusiness
+            ? `Deep revenue, category, regional and customer intelligence for ${activeBusiness.name}.`
+            : "Explore revenue trends and gain insights into your business performance."
+        }
       />
+
+      {analyticsError && (
+        <div className="ai-error-banner" role="alert">
+          <AlertCircle size={16} />
+          <span>{analyticsError}</span>
+        </div>
+      )}
 
       <div className="analytics-toolbar">
         <span>Performance Overview</span>
 
         <select
           className="analytics-date-filter"
+          aria-label="Analytics date range"
           value={dateRange}
           onChange={(event) => setDateRange(event.target.value)}
         >
+          <option value="All Time">All Time</option>
           <option value="This Month">This Month</option>
           <option value="Last 30 Days">Last 30 Days</option>
           <option value="Last 90 Days">Last 90 Days</option>
@@ -106,9 +215,9 @@ function Analytics() {
             <IndianRupee size={20} />
           </div>
           <span>Total Revenue</span>
-          <h3>₹8,60,000</h3>
+          <h3>{loading ? "Loading..." : formatCurrency(Number(summary?.totalRevenue || 0))}</h3>
           <small className="positive-trend">
-            <TrendingUp size={13} /> 12.8% growth
+            <TrendingUp size={13} /> MoM: {formatGrowth(insights?.momRevenueGrowthPercent)}
           </small>
         </div>
 
@@ -117,31 +226,31 @@ function Analytics() {
             <TrendingUp size={20} />
           </div>
           <span>Total Profit</span>
-          <h3>₹3,42,000</h3>
+          <h3>{loading ? "Loading..." : formatCurrency(Number(summary?.totalProfit || 0))}</h3>
           <small className="positive-trend">
-            <TrendingUp size={13} /> 9.4% growth
+            <TrendingUp size={13} /> {summary ? `${Number(summary.profitMargin || 0).toFixed(1)}% margin` : ""}
           </small>
         </div>
 
         <div className="analytics-kpi-card">
           <div className="analytics-kpi-icon">
-            <ShoppingBag size={20} />
+            <Receipt size={20} />
           </div>
-          <span>Total Sales</span>
-          <h3>1,248</h3>
+          <span>Average Order Value</span>
+          <h3>{loading ? "Loading..." : formatCurrency(Number(summary?.averageOrderValue || 0))}</h3>
           <small className="positive-trend">
-            <TrendingUp size={13} /> 8.2% growth
+            <ShoppingBag size={13} /> {summary ? `${Number(summary.totalOrders || 0)} orders · ${Number(summary.totalUnitsSold || 0)} units` : ""}
           </small>
         </div>
 
         <div className="analytics-kpi-card">
           <div className="analytics-kpi-icon">
-            <Users size={20} />
+            <Repeat size={20} />
           </div>
-          <span>Customers</span>
-          <h3>486</h3>
+          <span>Customer Retention & CLV</span>
+          <h3>{loading ? "Loading..." : `${Number(insights?.returningCustomerPercentage || 0).toFixed(1)}%`}</h3>
           <small className="positive-trend">
-            <TrendingUp size={13} /> 6.5% growth
+            <Users size={13} /> Avg CLV: {formatCurrency(Number(insights?.customerLifetimeValue || 0))}
           </small>
         </div>
       </div>
@@ -150,102 +259,67 @@ function Analytics() {
         <div className="analytics-chart-heading">
           <div>
             <h3>Revenue & Profit Trends</h3>
-            <p>Monthly revenue and profit performance</p>
+            <p>
+              QoQ Growth: {formatGrowth(insights?.qoqRevenueGrowthPercent)} · MoM Growth: {formatGrowth(insights?.momRevenueGrowthPercent)}
+            </p>
           </div>
           <span className="analytics-chart-period">{dateRange}</span>
         </div>
 
         <div className="analytics-chart">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
-              data={revenueData}
-              margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient
-                  id="analyticsRevenueGradient"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop
-                    offset="5%"
-                    stopColor="#47745B"
-                    stopOpacity={0.22}
-                  />
-                  <stop
-                    offset="95%"
-                    stopColor="#47745B"
-                    stopOpacity={0}
-                  />
-                </linearGradient>
+          {liveRevenueData.length === 0 ? (
+            <div className="dashboard-empty">No revenue trend records for this period.</div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={liveRevenueData}
+                margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="analyticsRevenueGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#47745B" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#47745B" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="analyticsProfitGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#647C8E" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#647C8E" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
 
-                <linearGradient
-                  id="analyticsProfitGradient"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop
-                    offset="5%"
-                    stopColor="#647C8E"
-                    stopOpacity={0.18}
-                  />
-                  <stop
-                    offset="95%"
-                    stopColor="#647C8E"
-                    stopOpacity={0}
-                  />
-                </linearGradient>
-              </defs>
-
-              <CartesianGrid
-                stroke="#E7EBEE"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-
-              <XAxis
-                dataKey="month"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "#647C8E", fontSize: 11 }}
-              />
-
-              <YAxis
-                tickFormatter={currencyAxis}
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "#647C8E", fontSize: 10 }}
-              />
-
-              <Tooltip
-                formatter={(value) => formatCurrency(value)}
-              />
-
-              <Area
-                type="monotone"
-                dataKey="revenue"
-                name="Revenue"
-                stroke="#47745B"
-                strokeWidth={2.5}
-                fill="url(#analyticsRevenueGradient)"
-              />
-
-              <Area
-                type="monotone"
-                dataKey="profit"
-                name="Profit"
-                stroke="#647C8E"
-                strokeWidth={2}
-                fill="url(#analyticsProfitGradient)"
-              />
-
-              <Legend />
-            </AreaChart>
-          </ResponsiveContainer>
+                <CartesianGrid stroke="#E7EBEE" strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#647C8E", fontSize: 11 }}
+                />
+                <YAxis
+                  tickFormatter={currencyAxis}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#647C8E", fontSize: 10 }}
+                />
+                <Tooltip formatter={(value) => formatCurrency(value)} />
+                <Area
+                  type="monotone"
+                  dataKey="revenue"
+                  name="Revenue"
+                  stroke="#47745B"
+                  strokeWidth={2.5}
+                  fill="url(#analyticsRevenueGradient)"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="profit"
+                  name="Profit"
+                  stroke="#647C8E"
+                  strokeWidth={2}
+                  fill="url(#analyticsProfitGradient)"
+                />
+                <Legend />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
 
@@ -259,47 +333,42 @@ function Analytics() {
           </div>
 
           <div className="analytics-chart product-performance-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={productData}
-                layout="vertical"
-                margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
-              >
-                <CartesianGrid
-                  stroke="#E7EBEE"
-                  horizontal={false}
-                />
-
-                <XAxis
-                  type="number"
-                  tickFormatter={currencyAxis}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#647C8E", fontSize: 10 }}
-                />
-
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={95}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#647C8E", fontSize: 10 }}
-                />
-
-                <Tooltip
-                  formatter={(value) => formatCurrency(value)}
-                />
-
-                <Bar
-                  dataKey="revenue"
-                  name="Revenue"
-                  fill="#47745B"
-                  radius={[0, 5, 5, 0]}
-                  barSize={19}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            {liveProductData.length === 0 ? (
+              <div className="dashboard-empty">No product sales recorded.</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={liveProductData}
+                  layout="vertical"
+                  margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
+                >
+                  <CartesianGrid stroke="#E7EBEE" horizontal={false} />
+                  <XAxis
+                    type="number"
+                    tickFormatter={currencyAxis}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#647C8E", fontSize: 10 }}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={95}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#647C8E", fontSize: 10 }}
+                  />
+                  <Tooltip formatter={(value) => formatCurrency(value)} />
+                  <Bar
+                    dataKey="revenue"
+                    name="Revenue"
+                    fill="#47745B"
+                    radius={[0, 5, 5, 0]}
+                    barSize={19}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -312,37 +381,118 @@ function Analytics() {
           </div>
 
           <div className="analytics-chart region-performance-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={regionData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="45%"
-                  outerRadius={85}
-                  innerRadius={48}
-                  paddingAngle={3}
-                >
-                  {regionData.map((entry, index) => (
-                    <Cell
-                      key={entry.name}
-                      fill={pieColors[index]}
-                    />
-                  ))}
-                </Pie>
+            {regionData.length === 0 ? (
+              <div className="dashboard-empty">No regional sales recorded.</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={regionData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="45%"
+                    outerRadius={85}
+                    innerRadius={48}
+                    paddingAngle={3}
+                  >
+                    {regionData.map((entry, index) => (
+                      <Cell
+                        key={entry.name}
+                        fill={pieColors[index % pieColors.length]}
+                      />
+                    ))}
+                  </Pie>
 
-                <Tooltip
-                  formatter={(value) => `${value}%`}
-                />
+                  <Tooltip
+                    formatter={(value, name, props) => [
+                      `${value}% (${formatCurrency(props?.payload?.revenue || 0)})`,
+                      name,
+                    ]}
+                  />
 
-                <Legend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="circle"
-                />
-              </PieChart>
-            </ResponsiveContainer>
+                  <Legend verticalAlign="bottom" height={36} iconType="circle" />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="analytics-chart-grid" style={{ marginTop: "20px" }}>
+        <div className="analytics-chart-card">
+          <div className="analytics-chart-heading">
+            <div>
+              <h3>Category Performance</h3>
+              <p>Revenue and profit by product category</p>
+            </div>
+          </div>
+
+          <div className="analytics-chart product-performance-chart">
+            {categoryData.length === 0 ? (
+              <div className="dashboard-empty">No category data recorded.</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={categoryData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
+                  <CartesianGrid stroke="#E7EBEE" vertical={false} />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#647C8E", fontSize: 11 }} />
+                  <YAxis tickFormatter={currencyAxis} axisLine={false} tickLine={false} tick={{ fill: "#647C8E", fontSize: 10 }} />
+                  <Tooltip formatter={(value) => formatCurrency(value)} />
+                  <Legend />
+                  <Bar dataKey="revenue" name="Revenue" fill="#172B3A" radius={[4, 4, 0, 0]} maxBarSize={34} />
+                  <Bar dataKey="profit" name="Profit" fill="#47745B" radius={[4, 4, 0, 0]} maxBarSize={34} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+
+        <div className="analytics-chart-card">
+          <div className="analytics-chart-heading">
+            <div>
+              <h3>Customer Segmentation</h3>
+              <p>Registered Individual vs Business customer base</p>
+            </div>
+          </div>
+
+          <div className="analytics-chart region-performance-chart" style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: "16px" }}>
+            {(insights?.customerSegments || []).map((seg) => (
+              <div
+                key={seg.segment}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "14px 16px",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "var(--radius-md)",
+                  background: "#FAFBFA",
+                }}
+              >
+                <div>
+                  <strong style={{ display: "block", fontSize: "13px" }}>{seg.segment} Customers</strong>
+                  <span style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>
+                    Registered in workspace
+                  </span>
+                </div>
+                <strong style={{ fontSize: "20px", color: "var(--color-navy)" }}>
+                  {Number(seg.count || 0)}
+                </strong>
+              </div>
+            ))}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "12px 16px",
+                borderTop: "1px solid var(--color-border)",
+                fontSize: "12px",
+              }}
+            >
+              <span>Returning Customers (2+ orders)</span>
+              <strong>{Number(insights?.returningCustomers || 0)} ({Number(insights?.returningCustomerPercentage || 0).toFixed(1)}%)</strong>
+            </div>
           </div>
         </div>
       </div>

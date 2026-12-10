@@ -13,6 +13,8 @@ public interface DataImportRepository
     // Get import records belonging to a business
     List<DataImport> findByBusinessId(Long businessId);
 
+    List<DataImport> findByBusinessIdOrderByImportedAtDesc(Long businessId);
+
     // Get imports belonging to a business owned by a user
     List<DataImport> findByBusinessIdAndBusinessOwnerEmail(
             Long businessId,

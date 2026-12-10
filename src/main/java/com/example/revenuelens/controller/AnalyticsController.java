@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/analytics")
@@ -176,5 +177,41 @@ public class AnalyticsController {
                 startDate,
                 endDate,
                 authentication.getName());
+    }
+
+    // Category performance - all dates
+    @GetMapping("/categories/{businessId}")
+    public List<Map<String, Object>> getCategoryPerformance(
+            @PathVariable Long businessId,
+            Authentication authentication) {
+        return analyticsService.getCategoryPerformance(businessId, authentication.getName());
+    }
+
+    // Category performance - date range
+    @GetMapping("/categories/{businessId}/filter")
+    public List<Map<String, Object>> getCategoryPerformanceByDateRange(
+            @PathVariable Long businessId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            Authentication authentication) {
+        return analyticsService.getCategoryPerformanceByDateRange(
+                businessId, startDate, endDate, authentication.getName());
+    }
+
+    // Extended business intelligence insights
+    @GetMapping("/insights/{businessId}")
+    public Map<String, Object> getBusinessInsights(
+            @PathVariable Long businessId,
+            Authentication authentication) {
+        return analyticsService.getBusinessInsights(businessId, null, null, authentication.getName());
+    }
+
+    @GetMapping("/insights/{businessId}/filter")
+    public Map<String, Object> getBusinessInsightsByDateRange(
+            @PathVariable Long businessId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            Authentication authentication) {
+        return analyticsService.getBusinessInsights(businessId, startDate, endDate, authentication.getName());
     }
 }

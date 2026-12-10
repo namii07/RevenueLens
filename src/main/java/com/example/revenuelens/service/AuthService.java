@@ -1,4 +1,3 @@
-
 package com.example.revenuelens.service;
 
 import com.example.revenuelens.entity.User;
@@ -17,15 +16,18 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final UserService userService;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService) {
+            JwtService jwtService,
+            UserService userService) {
 
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.userService = userService;
     }
 
     public LoginResponseDTO login(LoginRequestDTO request) {
@@ -49,6 +51,6 @@ public class AuthService {
 
         String token = jwtService.generateToken(user.getEmail());
 
-        return new LoginResponseDTO(token);
+        return new LoginResponseDTO(token, userService.convertToDTO(user));
     }
 }

@@ -1,5 +1,4 @@
-
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -7,47 +6,17 @@ import {
   Trash2,
   Tag,
   Boxes,
+  Pencil,
+  AlertCircle,
 } from "lucide-react";
+import { toast } from "react-toastify";
 
 import PageHeader from "../components/layout/PageHeader";
 import Button from "../components/common/Button";
 import Modal from "../components/common/Modal";
 import "./Products.css";
-
-const initialProducts = [
-  {
-    id: 1,
-    name: "Wireless Headphones",
-    sku: "PRD-001",
-    category: "Electronics",
-    price: 2499,
-    stock: 85,
-  },
-  {
-    id: 2,
-    name: "Smart Watch",
-    sku: "PRD-002",
-    category: "Electronics",
-    price: 3999,
-    stock: 42,
-  },
-  {
-    id: 3,
-    name: "Office Chair",
-    sku: "PRD-003",
-    category: "Furniture",
-    price: 5499,
-    stock: 8,
-  },
-  {
-    id: 4,
-    name: "Notebook Set",
-    sku: "PRD-004",
-    category: "Stationery",
-    price: 299,
-    stock: 120,
-  },
-];
+import productService from "../services/productService";
+import { useBusiness } from "../context/BusinessContext";
 
 const emptyForm = {
   name: "",
@@ -57,30 +26,93 @@ const emptyForm = {
   stock: "",
 };
 
+const PAGE_SIZE = 10;
+
 function Products() {
-  const [products, setProducts] = useState(initialProducts);
+  const { activeBusinessId } = useBusiness();
+  const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("name-asc");
+  const [page, setPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState("");
+
+  const loadProducts = useCallback(async () => {
+    if (!activeBusinessId) {
+      setProducts([]);
+      return;
+    }
+    setLoading(true);
+    setPageError("");
+    try {
+      const items = await productService.list(Number(activeBusinessId));
+      setProducts(Array.isArray(items) ? items : []);
+    } catch (error) {
+      setPageError(
+        error.response?.data?.message || "Unable to load products."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [activeBusinessId]);
+
+  useEffect(() => {
+    setPage(1);
+    loadProducts();
+  }, [loadProducts]);
 
   const categories = [
     "All",
-    ...new Set(products.map((product) => product.category)),
+    ...new Set(products.map((product) => product.category).filter(Boolean)),
   ];
 
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch =
-      `${product.name} ${product.sku} ${product.category}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
+  const sortedProducts = useMemo(() => {
+    const filtered = products.filter((product) => {
+      const matchesSearch =
+        `${product.name} ${product.sku} ${product.category}`
+          .toLowerCase()
+          .includes(search.toLowerCase());
 
-    const matchesCategory =
-      categoryFilter === "All" ||
-      product.category === categoryFilter;
+      const matchesCategory =
+        categoryFilter === "All" ||
+        product.category === categoryFilter;
 
-    return matchesSearch && matchesCategory;
-  });
+      return matchesSearch && matchesCategory;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const priceA = Number(a.price ?? a.costPrice ?? 0);
+      const priceB = Number(b.price ?? b.costPrice ?? 0);
+      const stockA = Number(a.stock ?? 0);
+      const stockB = Number(b.stock ?? 0);
+      switch (sortBy) {
+        case "name-desc":
+          return String(b.name || "").localeCompare(String(a.name || ""));
+        case "price-desc":
+          return priceB - priceA;
+        case "price-asc":
+          return priceA - priceB;
+        case "stock-asc":
+          return stockA - stockB;
+        case "stock-desc":
+          return stockB - stockA;
+        default:
+          return String(a.name || "").localeCompare(String(b.name || ""));
+      }
+    });
+  }, [products, search, categoryFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedProducts.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedProducts = sortedProducts.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat("en-IN", {
@@ -98,27 +130,84 @@ function Products() {
     }));
   };
 
-  const handleCreate = (event) => {
-    event.preventDefault();
-
-    const newProduct = {
-      ...formData,
-      id: Date.now(),
-      price: Number(formData.price),
-      stock: Number(formData.stock),
-    };
-
-    setProducts((previous) => [...previous, newProduct]);
+  const openCreateModal = () => {
+    setEditingProduct(null);
     setFormData(emptyForm);
-    setIsModalOpen(false);
+    setIsModalOpen(true);
   };
 
-  const handleDelete = (id) => {
-    if (!window.confirm("Delete this product?")) return;
+  const openEditModal = (product) => {
+    setEditingProduct(product);
+    setFormData({
+      name: product.name || "",
+      sku: product.sku || "",
+      category: product.category || "",
+      price: String(product.price ?? product.costPrice ?? ""),
+      stock: String(product.stock ?? 0),
+    });
+    setIsModalOpen(true);
+  };
 
-    setProducts((previous) =>
-      previous.filter((product) => product.id !== id)
-    );
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!activeBusinessId) {
+      setPageError("Select a business before adding a product.");
+      return;
+    }
+
+    const price = Number(formData.price);
+    const stock = Number(formData.stock || 0);
+    if (Number.isNaN(price) || price <= 0) {
+      toast.error("Unit price must be greater than zero.");
+      return;
+    }
+    if (!Number.isInteger(stock) || stock < 0) {
+      toast.error("Stock must be a non-negative whole number.");
+      return;
+    }
+
+    const payload = {
+      name: formData.name.trim(),
+      sku: formData.sku.trim(),
+      category: formData.category,
+      costPrice: price,
+      stock,
+    };
+
+    setSaving(true);
+    setPageError("");
+    try {
+      if (editingProduct) {
+        await productService.update(editingProduct.id, payload);
+        toast.success("Product updated.");
+      } else {
+        await productService.create(Number(activeBusinessId), payload);
+        toast.success("Product created.");
+      }
+      await loadProducts();
+      setFormData(emptyForm);
+      setEditingProduct(null);
+      setIsModalOpen(false);
+    } catch (error) {
+      const msg = error.response?.data?.message || "Unable to save product.";
+      setPageError(msg);
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Delete this product?")) return;
+    try {
+      await productService.delete(id);
+      setProducts((previous) => previous.filter((product) => product.id !== id));
+      toast.success("Product deleted.");
+    } catch (error) {
+      const msg = error.response?.data?.message || "Unable to delete product.";
+      setPageError(msg);
+      toast.error(msg);
+    }
   };
 
   const getStockStatus = (stock) => {
@@ -133,12 +222,19 @@ function Products() {
         title="Products"
         description="Manage your product catalogue, pricing and inventory."
         action={
-          <Button onClick={() => setIsModalOpen(true)}>
+          <Button onClick={openCreateModal} disabled={!activeBusinessId}>
             <Plus size={17} />
             Add Product
           </Button>
         }
       />
+
+      {pageError && (
+        <div className="ai-error-banner" role="alert">
+          <AlertCircle size={16} />
+          <span>{pageError}</span>
+        </div>
+      )}
 
       <div className="products-summary">
         <div className="product-summary-card">
@@ -159,7 +255,7 @@ function Products() {
             <span>Total Units</span>
             <h3>
               {products.reduce(
-                (total, product) => total + product.stock,
+                (total, product) => total + Number(product.stock || 0),
                 0
               )}
             </h3>
@@ -172,7 +268,7 @@ function Products() {
           </div>
           <div>
             <span>Categories</span>
-            <h3>{categories.length - 1}</h3>
+            <h3>{Math.max(categories.length - 1, 0)}</h3>
           </div>
         </div>
       </div>
@@ -184,20 +280,41 @@ function Products() {
             type="text"
             placeholder="Search products or SKU..."
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
           />
         </div>
 
         <select
           className="products-filter"
+          aria-label="Filter by category"
           value={categoryFilter}
-          onChange={(event) => setCategoryFilter(event.target.value)}
+          onChange={(event) => {
+            setCategoryFilter(event.target.value);
+            setPage(1);
+          }}
         >
           {categories.map((category) => (
             <option key={category} value={category}>
               {category === "All" ? "All Categories" : category}
             </option>
           ))}
+        </select>
+
+        <select
+          className="products-filter"
+          aria-label="Sort products"
+          value={sortBy}
+          onChange={(event) => setSortBy(event.target.value)}
+        >
+          <option value="name-asc">Name (A–Z)</option>
+          <option value="name-desc">Name (Z–A)</option>
+          <option value="price-desc">Price (High–Low)</option>
+          <option value="price-asc">Price (Low–High)</option>
+          <option value="stock-asc">Stock (Low–High)</option>
+          <option value="stock-desc">Stock (High–Low)</option>
         </select>
       </div>
 
@@ -216,7 +333,7 @@ function Products() {
           </thead>
 
           <tbody>
-            {filteredProducts.map((product) => (
+            {paginatedProducts.map((product) => (
               <tr key={product.id}>
                 <td>
                   <div className="product-name-cell">
@@ -230,53 +347,90 @@ function Products() {
                 <td>{product.sku}</td>
                 <td>{product.category}</td>
                 <td className="product-price">
-                  {formatCurrency(product.price)}
+                  {formatCurrency(Number(product.price ?? product.costPrice ?? 0))}
                 </td>
-                <td>{product.stock}</td>
+                <td>{product.stock ?? 0}</td>
 
                 <td>
                   <span
                     className={`product-stock-status ${
-                      product.stock === 0
+                      (product.stock ?? 0) === 0
                         ? "out"
-                        : product.stock <= 10
+                        : (product.stock ?? 0) <= 10
                         ? "low"
                         : "available"
                     }`}
                   >
-                    {getStockStatus(product.stock)}
+                    {getStockStatus(product.stock ?? 0)}
                   </span>
                 </td>
 
                 <td>
-                  <button
-                    className="product-delete-button"
-                    onClick={() => handleDelete(product.id)}
-                    aria-label={`Delete ${product.name}`}
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  <div style={{ display: "inline-flex", gap: "4px" }}>
+                    <button
+                      type="button"
+                      className="product-delete-button"
+                      style={{ color: "var(--color-slate)" }}
+                      onClick={() => openEditModal(product)}
+                      aria-label={`Edit ${product.name}`}
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="product-delete-button"
+                      onClick={() => handleDelete(product.id)}
+                      aria-label={`Delete ${product.name}`}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
 
-        {filteredProducts.length === 0 && (
+        {loading && (
+          <div className="products-empty">
+            <p>Loading products…</p>
+          </div>
+        )}
+
+        {!loading && sortedProducts.length === 0 && (
           <div className="products-empty">
             <Package size={32} />
             <h3>No products found</h3>
-            <p>Try changing your search or category filter.</p>
+            <p>Try changing your search or add a new product.</p>
+          </div>
+        )}
+
+        {sortedProducts.length > PAGE_SIZE && (
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderTop: "1px solid var(--color-border)", fontSize: "12px" }}>
+            <span>
+              Page {currentPage} of {totalPages} ({sortedProducts.length} products)
+            </span>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                Previous
+              </Button>
+              <Button variant="secondary" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                Next
+              </Button>
+            </div>
           </div>
         )}
       </div>
 
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Add New Product"
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingProduct(null);
+        }}
+        title={editingProduct ? "Edit Product" : "Add New Product"}
       >
-        <form onSubmit={handleCreate}>
+        <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label className="form-label">Product name</label>
             <input
@@ -352,8 +506,8 @@ function Products() {
             </div>
           </div>
 
-          <Button type="submit" block>
-            Add Product
+          <Button type="submit" loading={saving}>
+            {editingProduct ? "Update Product" : "Add Product"}
           </Button>
         </form>
       </Modal>

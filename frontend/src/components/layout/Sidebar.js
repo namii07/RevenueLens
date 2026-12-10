@@ -1,4 +1,3 @@
-
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
@@ -13,6 +12,7 @@ import {
   UserCircle,
   LogOut,
   TrendingUp,
+  Bot,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
@@ -26,6 +26,7 @@ const navigationItems = [
   { label: "Transactions", path: "/transactions", icon: Receipt },
   { label: "Data Imports", path: "/imports", icon: Upload },
   { label: "Analytics", path: "/analytics", icon: ChartNoAxesCombined },
+  { label: "AI Analyst", path: "/ai-analyst", icon: Bot },
   { label: "Reports", path: "/reports", icon: FileBarChart },
 ];
 

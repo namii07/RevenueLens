@@ -10,6 +10,8 @@ public class RevenueTrendDTO {
     private BigDecimal revenue;
     private BigDecimal cost;
     private BigDecimal profit;
+    private Long orders;
+    private Long unitsSold;
 
     public RevenueTrendDTO() {
     }
@@ -20,10 +22,23 @@ public class RevenueTrendDTO {
             BigDecimal cost,
             BigDecimal profit) {
 
+        this(date, revenue, cost, profit, 0L, 0L);
+    }
+
+    public RevenueTrendDTO(
+            LocalDate date,
+            BigDecimal revenue,
+            BigDecimal cost,
+            BigDecimal profit,
+            Long orders,
+            Long unitsSold) {
+
         this.date = date;
         this.revenue = revenue;
         this.cost = cost;
         this.profit = profit;
+        this.orders = orders;
+        this.unitsSold = unitsSold;
     }
 
     public LocalDate getDate() {
@@ -56,5 +71,21 @@ public class RevenueTrendDTO {
 
     public void setProfit(BigDecimal profit) {
         this.profit = profit;
+    }
+
+    public Long getOrders() {
+        return orders;
+    }
+
+    public void setOrders(Long orders) {
+        this.orders = orders;
+    }
+
+    public Long getUnitsSold() {
+        return unitsSold;
+    }
+
+    public void setUnitsSold(Long unitsSold) {
+        this.unitsSold = unitsSold;
     }
 }

@@ -1,4 +1,3 @@
-
 import React from "react";
 import {
   BrowserRouter,
@@ -22,6 +21,7 @@ import Imports from "./pages/Imports";
 import Analytics from "./pages/Analytics";
 import Reports from "./pages/Reports";
 import Profile from "./pages/Profile";
+import AIAnalyst from "./pages/AIAnalyst";
 
 import "./App.css";
 
@@ -50,6 +50,7 @@ function App() {
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/ai-analyst" element={<AIAnalyst />} />
         </Route>
 
         {/* Default routes */}

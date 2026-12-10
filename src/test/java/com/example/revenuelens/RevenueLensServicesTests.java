@@ -1,0 +1,254 @@
+package com.example.revenuelens;
+
+import com.example.revenuelens.dto.*;
+import com.example.revenuelens.entity.*;
+import com.example.revenuelens.exception.InvalidRequestException;
+import com.example.revenuelens.exception.ResourceNotFoundException;
+import com.example.revenuelens.repository.*;
+import com.example.revenuelens.service.*;
+import io.jsonwebtoken.JwtException;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+
+import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class RevenueLensServicesTests {
+
+    private static final String TEST_JWT_SECRET =
+            "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVm";
+
+    @Test
+    void jwtServiceGeneratesAndValidatesTokens() {
+        JwtService jwtService = new JwtService(TEST_JWT_SECRET);
+        String token = jwtService.generateToken("owner@example.com");
+        assertNotNull(token);
+        assertEquals("owner@example.com", jwtService.extractEmail(token));
+        assertThrows(JwtException.class, () -> jwtService.extractEmail(token + "tamper"));
+    }
+
+    @Test
+    void aiAnalystRoutesDatabaseAndDocumentQuestionsCorrectly() {
+        SalesAnalyticsService analyticsService = mock(SalesAnalyticsService.class);
+        AiAnalystService analystService = new AiAnalystService(analyticsService);
+
+        assertTrue(analystService.isDatabaseQuestion("What is my total revenue this month?"));
+        assertTrue(analystService.isDatabaseQuestion("Which product generated the highest revenue?"));
+        assertTrue(analystService.isDatabaseQuestion("Which region performed best?"));
+        assertTrue(analystService.isDatabaseQuestion("Compare this quarter with the previous quarter."));
+        assertTrue(analystService.isDatabaseQuestion("What is my average order value?"));
+
+        assertFalse(analystService.isDatabaseQuestion("What was the total revenue in Q3 2026?"));
+        assertFalse(analystService.isDatabaseQuestion("What were the major expenses mentioned in the uploaded report?"));
+        assertFalse(analystService.isDatabaseQuestion("What is the Q4 revenue target?"));
+        assertFalse(analystService.isDatabaseQuestion("Summarize the uploaded business report."));
+
+        when(analyticsService.getDashboardSummary(1L, "u@test.com"))
+                .thenReturn(new DashboardSummaryDTO(
+                        new BigDecimal("15000.00"),
+                        new BigDecimal("9000.00"),
+                        new BigDecimal("6000.00"),
+                        new BigDecimal("40.00"),
+                        3L, 10L, 2L));
+        when(analyticsService.getDashboardSummaryByDateRange(eq(1L), any(), any(), eq("u@test.com")))
+                .thenReturn(new DashboardSummaryDTO(
+                        new BigDecimal("12000.00"),
+                        new BigDecimal("7000.00"),
+                        new BigDecimal("5000.00"),
+                        new BigDecimal("41.67"),
+                        2L, 8L, 2L));
+
+        Map<String, Object> answer = analystService.answerDatabaseQuestion(
+                1L, "Acme Corp", "u@test.com", "What is my average order value?", null);
+        assertEquals("DATABASE", answer.get("route"));
+        assertTrue(String.valueOf(answer.get("answer")).contains("5,000.00"));
+        assertFalse(((List<?>) answer.get("sources")).isEmpty());
+
+        Map<String, Object> monthAnswer = analystService.answerDatabaseQuestion(
+                1L, "Acme Corp", "u@test.com", "What is my total revenue this month?", null);
+        assertEquals("DATABASE", monthAnswer.get("route"));
+        assertTrue(String.valueOf(monthAnswer.get("answer")).contains("12,000.00"));
+
+        Map<String, Object> qtrAnswer = analystService.answerDatabaseQuestion(
+                1L, "Acme Corp", "u@test.com", "Compare this quarter with the previous quarter.", null);
+        assertEquals("DATABASE", qtrAnswer.get("route"));
+        assertTrue(String.valueOf(qtrAnswer.get("answer")).contains("Quarter-over-Quarter Comparison"));
+    }
+
+    @Test
+    void reportServiceGeneratesValidCsvExcelAndPdfAndEnforcesOwnership() throws Exception {
+        BusinessRepository businessRepo = mock(BusinessRepository.class);
+        SalesAnalyticsService analyticsService = mock(SalesAnalyticsService.class);
+        SalesTransactionRepository txnRepo = mock(SalesTransactionRepository.class);
+        ReportService reportService = new ReportService(businessRepo, analyticsService, txnRepo);
+
+        Business biz = new Business();
+        biz.setId(10L);
+        biz.setName("Acme Retail");
+
+        when(businessRepo.findByIdAndOwnerEmail(10L, "owner@test.com")).thenReturn(Optional.of(biz));
+        when(businessRepo.findByIdAndOwnerEmail(10L, "other@test.com")).thenReturn(Optional.empty());
+
+        when(analyticsService.getDashboardSummary(10L, "owner@test.com"))
+                .thenReturn(new DashboardSummaryDTO(
+                        new BigDecimal("25000"), new BigDecimal("15000"),
+                        new BigDecimal("10000"), new BigDecimal("40.00"),
+                        5L, 12L, 3L));
+        when(analyticsService.getProductPerformance(10L, "owner@test.com"))
+                .thenReturn(List.of(new ProductPerformanceDTO(
+                        1L, "Headphones", "Electronics", 10L,
+                        new BigDecimal("20000"), new BigDecimal("12000"), new BigDecimal("8000"))));
+        when(analyticsService.getRegionPerformance(10L, "owner@test.com"))
+                .thenReturn(List.of(new RegionPerformanceDTO(
+                        "Chennai", 5L, 12L,
+                        new BigDecimal("25000"), new BigDecimal("15000"), new BigDecimal("10000"))));
+        when(analyticsService.getCustomerPerformance(10L, "owner@test.com"))
+                .thenReturn(List.of(new CustomerPerformanceDTO(
+                        1L, "Arun", "arun@test.com", 2L, 5L, new BigDecimal("10000"))));
+        when(txnRepo.findByBusinessIdOrderByTransactionDateDescIdDesc(10L)).thenReturn(List.of());
+
+        assertThrows(ResourceNotFoundException.class, () ->
+                reportService.generateReport(10L, "revenue-summary", "csv", null, null, "other@test.com"));
+
+        ReportService.GeneratedReport csv = reportService.generateReport(
+                10L, "revenue-summary", "csv", null, null, "owner@test.com");
+        String csvText = new String(csv.bytes(), StandardCharsets.UTF_8);
+        assertTrue(csvText.contains("Acme Retail"));
+        assertTrue(csvText.contains("Headphones"));
+        assertTrue(csvText.contains("Chennai"));
+
+        ReportService.GeneratedReport xlsx = reportService.generateReport(
+                10L, "revenue-summary", "excel", null, null, "owner@test.com");
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(xlsx.bytes()))) {
+            assertEquals(5, wb.getNumberOfSheets());
+            assertEquals("Summary", wb.getSheetName(0));
+            assertEquals("Headphones", wb.getSheet("Products").getRow(1).getCell(0).getStringCellValue());
+        }
+
+        ReportService.GeneratedReport pdf = reportService.generateReport(
+                10L, "revenue-summary", "pdf", null, null, "owner@test.com");
+        String pdfText = new String(pdf.bytes(), StandardCharsets.ISO_8859_1);
+        assertTrue(pdfText.startsWith("%PDF-1.4"));
+        assertTrue(pdfText.contains("%%EOF"));
+        assertTrue(pdfText.contains("Acme Retail"));
+    }
+
+    @Test
+    void salesImportServiceValidatesAndPreventsDuplicates() {
+        SalesFileParserService parser = new SalesFileParserService();
+        BusinessRepository businessRepo = mock(BusinessRepository.class);
+        DataImportRepository importRepo = mock(DataImportRepository.class);
+        SalesTransactionRepository txnRepo = mock(SalesTransactionRepository.class);
+        ProductRepository productRepo = mock(ProductRepository.class);
+        CustomerRepository customerRepo = mock(CustomerRepository.class);
+
+        SalesImportService importService = new SalesImportService(
+                parser, businessRepo, importRepo, txnRepo, productRepo, customerRepo);
+
+        Business biz = new Business();
+        biz.setId(5L);
+        biz.setName("Test Biz");
+        when(businessRepo.findByIdAndOwnerEmail(5L, "owner@test.com")).thenReturn(Optional.of(biz));
+        when(importRepo.save(any(DataImport.class))).thenAnswer(inv -> {
+            DataImport di = inv.getArgument(0);
+            if (di.getId() == null) di.setId(1L);
+            return di;
+        });
+        when(txnRepo.existsByBusinessIdAndExternalOrderId(5L, "ORD-EXISTING")).thenReturn(true);
+        when(txnRepo.existsByBusinessIdAndExternalOrderId(5L, "ORD-NEW")).thenReturn(false);
+
+        String csv = "orderid,transactiondate,quantity,unitprice,unitcost,region,productname,customername\n"
+                + "ORD-NEW,2026-11-20,2,500,300,Chennai,Watch,Arun\n"
+                + "ORD-NEW,2026-11-20,1,500,300,Chennai,Watch,Arun\n"
+                + "ORD-EXISTING,2026-11-21,1,400,200,Madurai,Watch,Arun\n"
+                + "ORD-BAD,-invalid-date-,1,400,200,Madurai,Watch,Arun\n";
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "sales.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        ImportResultDTO result = importService.importFile(file, 5L, "Sales", "owner@test.com");
+        assertEquals("PARTIAL", result.getStatus());
+        assertEquals(4, result.getTotalRows());
+        assertEquals(1, result.getSuccessfulRows());
+        assertEquals(3, result.getFailedRows());
+        assertNotNull(result.getErrorDetails());
+        assertTrue(result.getErrorDetails().contains("Duplicate order ID"));
+    }
+
+    @Test
+    void salesTransactionServiceResolvesEntitiesAndBlocksCrossBusinessIdor() {
+        SalesTransactionRepository txnRepo = mock(SalesTransactionRepository.class);
+        BusinessRepository businessRepo = mock(BusinessRepository.class);
+        ProductRepository productRepo = mock(ProductRepository.class);
+        CustomerRepository customerRepo = mock(CustomerRepository.class);
+
+        SalesTransactionService service = new SalesTransactionService(
+                txnRepo, businessRepo, productRepo, customerRepo);
+
+        Business biz1 = new Business();
+        biz1.setId(1L);
+        Business biz2 = new Business();
+        biz2.setId(2L);
+
+        Product p1 = new Product();
+        p1.setId(10L);
+        p1.setName("Smart Watch");
+        p1.setBusiness(biz1);
+
+        Product p2 = new Product();
+        p2.setId(20L);
+        p2.setName("Other Biz Product");
+        p2.setBusiness(biz2);
+
+        Customer c1 = new Customer();
+        c1.setId(30L);
+        c1.setName("Priya");
+        c1.setBusiness(biz1);
+
+        when(businessRepo.findByIdAndOwnerEmail(1L, "u@test.com")).thenReturn(Optional.of(biz1));
+        when(productRepo.findByBusinessIdAndNameIgnoreCase(1L, "Smart Watch")).thenReturn(List.of(p1));
+        when(customerRepo.findByBusinessIdAndNameIgnoreCase(1L, "Priya")).thenReturn(List.of(c1));
+        when(productRepo.findByIdAndBusinessOwnerEmail(20L, "u@test.com")).thenReturn(Optional.of(p2));
+        when(txnRepo.save(any(SalesTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SalesTransaction valid = new SalesTransaction();
+        valid.setExternalOrderId("TXN-1");
+        valid.setTransactionDate(LocalDate.now());
+        valid.setQuantity(2);
+        valid.setUnitPrice(new BigDecimal("1000"));
+        valid.setUnitCost(new BigDecimal("600"));
+        valid.setProductName("Smart Watch");
+        valid.setCustomerName("Priya");
+
+        SalesTransaction saved = service.addTransaction(valid, 1L, "u@test.com");
+        assertEquals(p1, saved.getProduct());
+        assertEquals(c1, saved.getCustomer());
+
+        SalesTransaction crossBiz = new SalesTransaction();
+        crossBiz.setExternalOrderId("TXN-2");
+        crossBiz.setTransactionDate(LocalDate.now());
+        crossBiz.setQuantity(1);
+        crossBiz.setUnitPrice(new BigDecimal("100"));
+        crossBiz.setProduct(p2);
+
+        assertThrows(ResourceNotFoundException.class, () ->
+                service.addTransaction(crossBiz, 1L, "u@test.com"));
+
+        SalesTransaction invalidQty = new SalesTransaction();
+        invalidQty.setExternalOrderId("TXN-3");
+        invalidQty.setTransactionDate(LocalDate.now());
+        invalidQty.setQuantity(0);
+        invalidQty.setUnitPrice(new BigDecimal("100"));
+        assertThrows(InvalidRequestException.class, () ->
+                service.addTransaction(invalidQty, 1L, "u@test.com"));
+    }
+}

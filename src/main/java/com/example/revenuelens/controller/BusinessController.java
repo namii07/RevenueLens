@@ -1,4 +1,3 @@
-
 package com.example.revenuelens.controller;
 
 import com.example.revenuelens.entity.Business;
@@ -62,5 +61,14 @@ public class BusinessController {
         businessService.deleteBusiness(id, email);
 
         return "Business deleted successfully";
+    }
+
+    // Update a business only if it belongs to the authenticated user
+    @PutMapping("/{id}")
+    public Business updateBusiness(
+            @PathVariable Long id,
+            @RequestBody Business business,
+            Authentication authentication) {
+        return businessService.updateBusiness(id, business, authentication.getName());
     }
 }

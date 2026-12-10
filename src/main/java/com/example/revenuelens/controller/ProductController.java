@@ -1,4 +1,3 @@
-
 package com.example.revenuelens.controller;
 
 import com.example.revenuelens.entity.Product;
@@ -64,5 +63,14 @@ public class ProductController {
         productService.deleteProduct(id, email);
 
         return "Product deleted successfully";
+    }
+
+    // Update a product after verifying ownership
+    @PutMapping("/{id}")
+    public Product updateProduct(
+            @PathVariable Long id,
+            @RequestBody Product product,
+            Authentication authentication) {
+        return productService.updateProduct(id, product, authentication.getName());
     }
 }

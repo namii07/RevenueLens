@@ -8,6 +8,8 @@ import com.example.revenuelens.dto.UserResponseDTO;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import com.example.revenuelens.exception.EmailAlreadyExistsException;
+import com.example.revenuelens.exception.InvalidRequestException;
+import com.example.revenuelens.exception.ResourceNotFoundException;
 
 import java.util.List;
 
@@ -28,11 +30,11 @@ public class UserService {
     // Create a new user with encrypted password
     public User createUser(User user) {
 
-      if (userRepository.existsByEmail(user.getEmail())) {
-    throw new EmailAlreadyExistsException(
-        "Email already registered"
-    );
-}
+        if (userRepository.existsByEmail(user.getEmail())) {
+            throw new EmailAlreadyExistsException(
+                    "Email already registered"
+            );
+        }
 
         String hashedPassword =
                 passwordEncoder.encode(user.getPassword());
@@ -40,6 +42,43 @@ public class UserService {
         user.setPassword(hashedPassword);
 
         return userRepository.save(user);
+    }
+
+    // Update authenticated user's profile
+    public User updateProfile(String currentEmail, String name, String newEmail) {
+        User user = getUserByEmail(currentEmail);
+
+        if (name == null || name.isBlank()) {
+            throw new InvalidRequestException("Name is required");
+        }
+        if (newEmail == null || newEmail.isBlank()) {
+            throw new InvalidRequestException("Email is required");
+        }
+
+        String normalizedEmail = newEmail.trim();
+        if (!normalizedEmail.equalsIgnoreCase(user.getEmail())
+                && userRepository.existsByEmail(normalizedEmail)) {
+            throw new EmailAlreadyExistsException("Email already registered");
+        }
+
+        user.setName(name.trim());
+        user.setEmail(normalizedEmail);
+        return userRepository.save(user);
+    }
+
+    // Change authenticated user's password
+    public void changePassword(String email, String currentPassword, String newPassword) {
+        User user = getUserByEmail(email);
+
+        if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new InvalidRequestException("Current password is incorrect");
+        }
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new InvalidRequestException("New password must contain at least 8 characters");
+        }
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
     }
 
     // Convert User entity into UserResponseDTO
@@ -62,13 +101,13 @@ public class UserService {
     public User getUserById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() ->
-                    new RuntimeException("User not found with ID: " + id));
+                        new ResourceNotFoundException("User not found with ID: " + id));
     }
 
     // Get user by email
     public User getUserByEmail(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() ->
-                    new RuntimeException("User not found with email: " + email));
+                        new ResourceNotFoundException("User not found with email: " + email));
     }
 }

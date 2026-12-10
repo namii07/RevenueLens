@@ -35,6 +35,9 @@ public class DataImport {
     @Column(length = 50)
     private String status = "PENDING";
 
+    @Column(length = 50)
+    private String importType = "Sales";
+
     @Column(columnDefinition = "TEXT")
     private String errorDetails;
 

@@ -7,6 +7,7 @@ import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.math.BigDecimal;
 
@@ -35,6 +36,13 @@ public class Product {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal costPrice;
+
+    private Integer stock = 0;
+
+    @JsonProperty("price")
+    public BigDecimal getPrice() {
+        return costPrice;
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "business_id", nullable = false)

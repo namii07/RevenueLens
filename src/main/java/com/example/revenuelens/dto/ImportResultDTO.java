@@ -5,11 +5,13 @@ public class ImportResultDTO {
 
     private Long importId;
     private String fileName;
+    private String importType;
     private String status;
     private Integer totalRows;
     private Integer successfulRows;
     private Integer failedRows;
     private String message;
+    private String errorDetails;
 
     public ImportResultDTO() {
     }
@@ -23,13 +25,29 @@ public class ImportResultDTO {
             Integer failedRows,
             String message) {
 
+        this(importId, fileName, "Sales", status, totalRows, successfulRows, failedRows, message, null);
+    }
+
+    public ImportResultDTO(
+            Long importId,
+            String fileName,
+            String importType,
+            String status,
+            Integer totalRows,
+            Integer successfulRows,
+            Integer failedRows,
+            String message,
+            String errorDetails) {
+
         this.importId = importId;
         this.fileName = fileName;
+        this.importType = importType;
         this.status = status;
         this.totalRows = totalRows;
         this.successfulRows = successfulRows;
         this.failedRows = failedRows;
         this.message = message;
+        this.errorDetails = errorDetails;
     }
 
     public Long getImportId() {
@@ -46,6 +64,14 @@ public class ImportResultDTO {
 
     public void setFileName(String fileName) {
         this.fileName = fileName;
+    }
+
+    public String getImportType() {
+        return importType;
+    }
+
+    public void setImportType(String importType) {
+        this.importType = importType;
     }
 
     public String getStatus() {
@@ -86,5 +112,13 @@ public class ImportResultDTO {
 
     public void setMessage(String message) {
         this.message = message;
+    }
+
+    public String getErrorDetails() {
+        return errorDetails;
+    }
+
+    public void setErrorDetails(String errorDetails) {
+        this.errorDetails = errorDetails;
     }
 }

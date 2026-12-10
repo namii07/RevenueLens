@@ -1,4 +1,3 @@
-
 import React, {
   createContext,
   useContext,
@@ -40,7 +39,10 @@ export const AuthProvider = ({ children }) => {
         throw new Error("Authentication token was not returned by the server.");
       }
 
-      const userData = data.user || data;
+      let userData = data.user || null;
+      if (!userData) {
+        userData = await authService.getProfile();
+      }
 
       localStorage.setItem("revenuelens_token", jwtToken);
       localStorage.setItem(
@@ -55,6 +57,20 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Update profile and sync session
+  const updateProfile = async (payload) => {
+    const data = await authService.updateProfile(payload);
+    if (data.token) {
+      localStorage.setItem("revenuelens_token", data.token);
+      setToken(data.token);
+    }
+    if (data.user) {
+      localStorage.setItem("revenuelens_user", JSON.stringify(data.user));
+      setUser(data.user);
+    }
+    return data;
   };
 
   // Registration
@@ -86,6 +102,7 @@ export const AuthProvider = ({ children }) => {
         isAuthenticated,
         login,
         register,
+        updateProfile,
         logout,
       }}
     >

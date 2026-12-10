@@ -1,4 +1,3 @@
-
 package com.example.revenuelens.dto;
 
 import java.math.BigDecimal;
@@ -12,6 +11,9 @@ public class DashboardSummaryDTO {
 
     private Long totalOrders;
     private Long totalUnitsSold;
+    private Long totalCustomers;
+    private Long totalProducts;
+    private BigDecimal averageOrderValue;
 
     public DashboardSummaryDTO() {
     }
@@ -22,7 +24,22 @@ public class DashboardSummaryDTO {
             BigDecimal totalProfit,
             BigDecimal profitMargin,
             Long totalOrders,
-            Long totalUnitsSold) {
+            Long totalUnitsSold,
+            Long totalCustomers) {
+
+        this(totalRevenue, totalCost, totalProfit, profitMargin, totalOrders, totalUnitsSold, totalCustomers, 0L, BigDecimal.ZERO);
+    }
+
+    public DashboardSummaryDTO(
+            BigDecimal totalRevenue,
+            BigDecimal totalCost,
+            BigDecimal totalProfit,
+            BigDecimal profitMargin,
+            Long totalOrders,
+            Long totalUnitsSold,
+            Long totalCustomers,
+            Long totalProducts,
+            BigDecimal averageOrderValue) {
 
         this.totalRevenue = totalRevenue;
         this.totalCost = totalCost;
@@ -30,6 +47,9 @@ public class DashboardSummaryDTO {
         this.profitMargin = profitMargin;
         this.totalOrders = totalOrders;
         this.totalUnitsSold = totalUnitsSold;
+        this.totalCustomers = totalCustomers;
+        this.totalProducts = totalProducts;
+        this.averageOrderValue = averageOrderValue;
     }
 
     public BigDecimal getTotalRevenue() {
@@ -78,5 +98,29 @@ public class DashboardSummaryDTO {
 
     public void setTotalUnitsSold(Long totalUnitsSold) {
         this.totalUnitsSold = totalUnitsSold;
+    }
+
+    public Long getTotalCustomers() {
+        return totalCustomers;
+    }
+
+    public void setTotalCustomers(Long totalCustomers) {
+        this.totalCustomers = totalCustomers;
+    }
+
+    public Long getTotalProducts() {
+        return totalProducts;
+    }
+
+    public void setTotalProducts(Long totalProducts) {
+        this.totalProducts = totalProducts;
+    }
+
+    public BigDecimal getAverageOrderValue() {
+        return averageOrderValue;
+    }
+
+    public void setAverageOrderValue(BigDecimal averageOrderValue) {
+        this.averageOrderValue = averageOrderValue;
     }
 }

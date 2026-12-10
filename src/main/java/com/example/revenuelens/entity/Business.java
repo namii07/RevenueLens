@@ -1,4 +1,3 @@
-
 package com.example.revenuelens.entity;
 
 import jakarta.persistence.*;
@@ -35,4 +34,6 @@ public class Business {
     @JoinColumn(name = "owner_id", nullable = false)
     @JsonIgnore
     private User owner;
+
+    private String location;
 }

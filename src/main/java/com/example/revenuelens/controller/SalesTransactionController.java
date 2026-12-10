@@ -1,4 +1,3 @@
-
 package com.example.revenuelens.controller;
 
 import com.example.revenuelens.entity.SalesTransaction;
@@ -68,5 +67,14 @@ public class SalesTransactionController {
         transactionService.deleteTransaction(id, email);
 
         return "Transaction deleted successfully";
+    }
+
+    // Update a transaction after verifying ownership
+    @PutMapping("/{id}")
+    public SalesTransaction updateTransaction(
+            @PathVariable Long id,
+            @RequestBody SalesTransaction transaction,
+            Authentication authentication) {
+        return transactionService.updateTransaction(id, transaction, authentication.getName());
     }
 }

@@ -1,7 +1,7 @@
-
 package com.example.revenuelens.controller;
 
 import com.example.revenuelens.entity.Customer;
+import com.example.revenuelens.entity.SalesTransaction;
 import com.example.revenuelens.service.CustomerService;
 
 import org.springframework.security.core.Authentication;
@@ -64,5 +64,22 @@ public class CustomerController {
         customerService.deleteCustomer(id, email);
 
         return "Customer deleted successfully";
+    }
+
+    // Get purchase history for a customer after verifying ownership
+    @GetMapping("/{id}/transactions")
+    public List<SalesTransaction> getCustomerTransactions(
+            @PathVariable Long id,
+            Authentication authentication) {
+        return customerService.getCustomerTransactions(id, authentication.getName());
+    }
+
+    // Update a customer after verifying ownership
+    @PutMapping("/{id}")
+    public Customer updateCustomer(
+            @PathVariable Long id,
+            @RequestBody Customer customer,
+            Authentication authentication) {
+        return customerService.updateCustomer(id, customer, authentication.getName());
     }
 }

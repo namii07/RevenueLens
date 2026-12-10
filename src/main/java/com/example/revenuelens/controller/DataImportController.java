@@ -41,17 +41,28 @@ public class DataImportController {
                 fileName, businessId, email);
     }
 
-    // Upload and process CSV or Excel sales files
+    // Upload and process CSV or Excel files (Sales, Products, Customers)
     @PostMapping("/upload")
     public ImportResultDTO uploadSalesFile(
             @RequestParam("file") MultipartFile file,
             @RequestParam Long businessId,
+            @RequestParam(defaultValue = "Sales") String importType,
             Authentication authentication) {
 
         String email = authentication.getName();
 
-        return salesImportService.importSalesFile(
-                file, businessId, email);
+        return salesImportService.importFile(
+                file, businessId, importType, email);
+    }
+
+    // Delete an import record belonging to the authenticated user
+    @DeleteMapping("/{id}")
+    public java.util.Map<String, Object> deleteImport(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        dataImportService.deleteImport(id, authentication.getName());
+        return java.util.Map.of("deleted", true, "id", id);
     }
 
     // Get import history for a business

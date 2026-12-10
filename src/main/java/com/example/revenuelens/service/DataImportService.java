@@ -57,7 +57,7 @@ public class DataImportService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Business not found"));
 
-        return dataImportRepository.findByBusinessId(businessId);
+        return dataImportRepository.findByBusinessIdOrderByImportedAtDesc(businessId);
     }
 
     // Get a specific import belonging to the authenticated user
@@ -69,6 +69,12 @@ public class DataImportService {
                 .findByIdAndBusinessOwnerEmail(id, email)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Import record not found"));
+    }
+
+    // Delete an import record belonging to the authenticated user
+    public void deleteImport(Long id, String email) {
+        DataImport dataImport = getImportById(id, email);
+        dataImportRepository.delete(dataImport);
     }
 
     // Update import processing details

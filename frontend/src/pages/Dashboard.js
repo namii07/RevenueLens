@@ -1,14 +1,17 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Wallet,
   TrendingUp,
   ShoppingCart,
   Users,
   ArrowUpRight,
-  ArrowDownRight,
   CalendarDays,
   Package,
   ChevronRight,
+  AlertCircle,
+  Boxes,
+  Receipt,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -28,88 +31,53 @@ import {
 
 import PageHeader from "../components/layout/PageHeader";
 import "./Dashboard.css";
+import analyticsService from "../services/analyticsService";
+import transactionService from "../services/transactionService";
+import { useBusiness } from "../context/BusinessContext";
 
-// Temporary dashboard data
-const revenueData = [
-  { month: "Jan", revenue: 52000, profit: 21400, sales: 78 },
-  { month: "Feb", revenue: 61000, profit: 24800, sales: 86 },
-  { month: "Mar", revenue: 58000, profit: 23200, sales: 82 },
-  { month: "Apr", revenue: 69000, profit: 29100, sales: 94 },
-  { month: "May", revenue: 66000, profit: 27800, sales: 91 },
-  { month: "Jun", revenue: 78000, profit: 31900, sales: 108 },
-  { month: "Jul", revenue: 82000, profit: 34200, sales: 114 },
-  { month: "Aug", revenue: 76000, profit: 31100, sales: 106 },
-  { month: "Sep", revenue: 89000, profit: 37600, sales: 125 },
-  { month: "Oct", revenue: 96000, profit: 41200, sales: 139 },
-  { month: "Nov", revenue: 91000, profit: 38900, sales: 132 },
-  { month: "Dec", revenue: 106000, profit: 46600, sales: 153 },
+const dateRangeOptions = [
+  "All Time",
+  "This Month",
+  "Last Month",
+  "Last 30 Days",
+  "Last 90 Days",
+  "This Year",
 ];
 
-const topProducts = [
-  { name: "Enterprise Suite", revenue: 186400, units: 284, change: 18.2 },
-  { name: "Analytics Pro", revenue: 148900, units: 226, change: 14.7 },
-  { name: "Growth Package", revenue: 121600, units: 198, change: 9.4 },
-  { name: "Business Essentials", revenue: 92400, units: 176, change: 5.8 },
-  { name: "Data Connect", revenue: 68400, units: 142, change: -2.1 },
-];
-
-const regionalData = [
-  { name: "South", value: 34, revenue: 292400, color: "#47745B" },
-  { name: "West", value: 27, revenue: 232200, color: "#647C8E" },
-  { name: "North", value: 22, revenue: 189200, color: "#172B3A" },
-  { name: "East", value: 17, revenue: 146200, color: "#C18A42" },
-];
-
-const recentTransactions = [
-  {
-    id: "TXN-80421",
-    customer: "Arun Kumar",
-    date: "30 Nov 2026",
-    product: "Enterprise Suite",
-    amount: 42500,
-    status: "Completed",
-  },
-  {
-    id: "TXN-80420",
-    customer: "Priya Sharma",
-    date: "30 Nov 2026",
-    product: "Analytics Pro",
-    amount: 28400,
-    status: "Completed",
-  },
-  {
-    id: "TXN-80419",
-    customer: "Rahul Nair",
-    date: "29 Nov 2026",
-    product: "Growth Package",
-    amount: 35600,
-    status: "Pending",
-  },
-  {
-    id: "TXN-80418",
-    customer: "Sneha Raj",
-    date: "29 Nov 2026",
-    product: "Business Essentials",
-    amount: 16800,
-    status: "Completed",
-  },
-  {
-    id: "TXN-80417",
-    customer: "Vikram Singh",
-    date: "28 Nov 2026",
-    product: "Data Connect",
-    amount: 22150,
-    status: "Refunded",
-  },
-];
-
-const rangeFactors = {
-  "This Month": 0.12,
-  "Last Month": 0.11,
-  "Last 30 Days": 0.13,
-  "Last 90 Days": 0.34,
-  "This Year": 1,
-};
+function resolveDateRange(label) {
+  const today = new Date();
+  const fmt = (d) => d.toISOString().slice(0, 10);
+  if (label === "This Month") {
+    return {
+      filtered: true,
+      startDate: fmt(new Date(today.getFullYear(), today.getMonth(), 1)),
+      endDate: fmt(today),
+    };
+  }
+  if (label === "Last Month") {
+    const start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const end = new Date(today.getFullYear(), today.getMonth(), 0);
+    return { filtered: true, startDate: fmt(start), endDate: fmt(end) };
+  }
+  if (label === "Last 30 Days") {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 29);
+    return { filtered: true, startDate: fmt(start), endDate: fmt(today) };
+  }
+  if (label === "Last 90 Days") {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 89);
+    return { filtered: true, startDate: fmt(start), endDate: fmt(today) };
+  }
+  if (label === "This Year") {
+    return {
+      filtered: true,
+      startDate: fmt(new Date(today.getFullYear(), 0, 1)),
+      endDate: fmt(today),
+    };
+  }
+  return { filtered: false, startDate: "2000-01-01", endDate: fmt(today) };
+}
 
 const formatCurrency = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -119,54 +87,149 @@ const formatCurrency = (value) =>
   }).format(value);
 
 function Dashboard() {
-  const [dateRange, setDateRange] = useState("This Month");
+  const navigate = useNavigate();
+  const [dateRange, setDateRange] = useState("All Time");
   const [isLoading, setIsLoading] = useState(true);
+  const [summary, setSummary] = useState(null);
+  const [trend, setTrend] = useState([]);
+  const [topProducts, setTopProducts] = useState([]);
+  const [regionalData, setRegionalData] = useState([]);
+  const [recentTransactions, setRecentTransactions] = useState([]);
+  const [dashboardError, setDashboardError] = useState("");
+  const { activeBusinessId, activeBusiness } = useBusiness();
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIsLoading(false), 450);
-    return () => window.clearTimeout(timer);
-  }, []);
+    if (!activeBusinessId) {
+      setIsLoading(false);
+      setSummary(null);
+      setTrend([]);
+      setTopProducts([]);
+      setRegionalData([]);
+      setRecentTransactions([]);
+      return;
+    }
 
-  const factor = rangeFactors[dateRange];
-  const filteredRevenueData = useMemo(() => {
-    if (dateRange === "This Month" || dateRange === "Last Month" || dateRange === "Last 30 Days")
-      return revenueData.slice(-6);
-    if (dateRange === "Last 90 Days") return revenueData.slice(-3);
-    return revenueData;
-  }, [dateRange]);
+    const businessId = Number(activeBusinessId);
+    const range = resolveDateRange(dateRange);
+
+    setIsLoading(true);
+    setDashboardError("");
+    Promise.all([
+      range.filtered
+        ? analyticsService.dashboardFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.dashboard(businessId),
+      analyticsService.revenueTrend(businessId, range.startDate, range.endDate),
+      range.filtered
+        ? analyticsService.productsFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.products(businessId),
+      range.filtered
+        ? analyticsService.regionsFiltered(businessId, range.startDate, range.endDate)
+        : analyticsService.regions(businessId),
+      transactionService.list(businessId),
+    ])
+      .then(([dashboardSummary, revenueTrend, products, regions, transactions]) => {
+        setSummary(dashboardSummary);
+        setTrend(
+          (revenueTrend || []).map((item) => ({
+            month: item.date,
+            revenue: Number(item.revenue || 0),
+            profit: Number(item.profit || 0),
+            orders: Number(item.orders || 0),
+          }))
+        );
+        setTopProducts(
+          (products || []).slice(0, 5).map((item) => {
+            const revenue = Number(item.totalRevenue || 0);
+            const profit = Number(item.totalProfit || 0);
+            const margin = revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : "0.0";
+            return {
+              name: item.productName,
+              revenue,
+              profit,
+              margin,
+              units: Number(item.unitsSold || 0),
+            };
+          })
+        );
+        const regionColors = ["#47745B", "#647C8E", "#172B3A", "#C18A42", "#AAB5BD"];
+        const totalOrders =
+          (regions || []).reduce((s, r) => s + Number(r.totalOrders || 0), 0) || 1;
+        setRegionalData(
+          (regions || []).map((item, idx) => ({
+            name: item.region || "Unknown",
+            value: Math.round((Number(item.totalOrders || 0) / totalOrders) * 100),
+            revenue: Number(item.totalRevenue || item.revenue || 0),
+            color: regionColors[idx % regionColors.length],
+          }))
+        );
+        setRecentTransactions(
+          (transactions || []).slice(0, 5).map((t) => ({
+            id: t.externalOrderId || t.id,
+            customer: t.customerName || "—",
+            date: t.transactionDate || "—",
+            product: t.productName || "—",
+            amount: Number(t.quantity || 0) * Number(t.unitPrice || 0),
+            status: t.status || "Completed",
+          }))
+        );
+      })
+      .catch((error) =>
+        setDashboardError(
+          error.response?.data?.message || "Unable to load dashboard data."
+        )
+      )
+      .finally(() => setIsLoading(false));
+  }, [activeBusinessId, dateRange]);
 
   const stats = [
     {
       title: "Total Revenue",
-      value: formatCurrency(Math.round(860000 * factor)),
-      change: "+12.8%",
+      value: formatCurrency(Number(summary?.totalRevenue || 0)),
+      change: `${dateRange}`,
       positive: true,
       icon: Wallet,
     },
     {
       title: "Total Profit",
-      value: formatCurrency(Math.round(342000 * factor)),
-      change: "+18.5%",
-      positive: true,
+      value: formatCurrency(Number(summary?.totalProfit || 0)),
+      change: `${Number(summary?.profitMargin || 0).toFixed(2)}% margin`,
+      positive: Number(summary?.totalProfit || 0) >= 0,
       icon: TrendingUp,
     },
     {
-      title: "Total Sales",
-      value: Math.round(1248 * factor).toLocaleString("en-IN"),
-      change: "+8.2%",
+      title: "Average Order Value",
+      value: formatCurrency(Number(summary?.averageOrderValue || 0)),
+      change: `${Number(summary?.totalOrders || 0).toLocaleString("en-IN")} orders`,
+      positive: true,
+      icon: Receipt,
+    },
+    {
+      title: "Total Orders",
+      value: Number(summary?.totalOrders || 0).toLocaleString("en-IN"),
+      change: `${Number(summary?.totalUnitsSold || 0)} units sold`,
       positive: true,
       icon: ShoppingCart,
     },
     {
-      title: "Total Customers",
-      value: Math.round(486 * factor).toLocaleString("en-IN"),
-      change: "+6.4%",
+      title: "Active Customers",
+      value: Number(summary?.totalCustomers || 0).toLocaleString("en-IN"),
+      change: "Transacting customers",
       positive: true,
       icon: Users,
     },
+    {
+      title: "Total Products",
+      value: Number(summary?.totalProducts || 0).toLocaleString("en-IN"),
+      change: "Catalog SKUs",
+      positive: true,
+      icon: Boxes,
+    },
   ];
 
-  const currencyTooltip = (value, name) => [formatCurrency(value), name === "profit" ? "Profit" : "Revenue"];
+  const currencyTooltip = (value, name) => [
+    formatCurrency(value),
+    name === "Profit" ? "Profit" : "Revenue",
+  ];
 
   if (isLoading) {
     return (
@@ -190,7 +253,11 @@ function Dashboard() {
     <div className="dashboard-page">
       <PageHeader
         title="Business Overview"
-        description="Monitor your revenue, sales and business performance at a glance."
+        description={
+          activeBusiness
+            ? `Monitoring live revenue, sales and performance for ${activeBusiness.name}.`
+            : "Create or select a business workspace to view live revenue and analytics."
+        }
         action={
           <label className="dashboard-date-filter">
             <CalendarDays size={16} />
@@ -199,18 +266,26 @@ function Dashboard() {
               onChange={(event) => setDateRange(event.target.value)}
               aria-label="Select date range"
             >
-              {Object.keys(rangeFactors).map((range) => (
-                <option key={range}>{range}</option>
+              {dateRangeOptions.map((range) => (
+                <option key={range} value={range}>
+                  {range}
+                </option>
               ))}
             </select>
           </label>
         }
       />
 
+      {dashboardError && (
+        <div className="ai-error-banner" role="alert">
+          <AlertCircle size={16} />
+          <span>{dashboardError}</span>
+        </div>
+      )}
+
       <section className="dashboard-stats-grid" aria-label="Key performance indicators">
         {stats.map((stat) => {
           const Icon = stat.icon;
-          const ChangeIcon = stat.positive ? ArrowUpRight : ArrowDownRight;
 
           return (
             <article className="dashboard-stat-card" key={stat.title}>
@@ -229,9 +304,8 @@ function Dashboard() {
                   stat.positive ? "positive" : "negative"
                 }`}
               >
-                <ChangeIcon size={15} />
+                <ArrowUpRight size={15} />
                 <span>{stat.change}</span>
-                <span className="stat-change-label">vs previous period</span>
               </div>
             </article>
           );
@@ -243,87 +317,86 @@ function Dashboard() {
           <div className="dashboard-card-header">
             <div>
               <h3>Revenue Overview</h3>
-              <p>Monthly revenue and profit performance</p>
+              <p>Revenue and profit performance ({dateRange})</p>
             </div>
 
             <div className="dashboard-card-total">
               <span>Net revenue</span>
-              <strong>{formatCurrency(860000)}</strong>
+              <strong>{formatCurrency(Number(summary?.totalRevenue || 0))}</strong>
             </div>
           </div>
 
           <div className="dashboard-chart revenue-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={filteredRevenueData}
-                margin={{
-                  top: 10,
-                  right: 12,
-                  left: 0,
-                  bottom: 0,
-                }}
-              >
-                <defs>
-                  <linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#47745B" stopOpacity={0.16} />
-                    <stop offset="100%" stopColor="#47745B" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="profitFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#647C8E" stopOpacity={0.1} />
-                    <stop offset="100%" stopColor="#647C8E" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
+            {trend.length === 0 ? (
+              <div className="dashboard-empty">No revenue data for this period.</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={trend}
+                  margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#47745B" stopOpacity={0.16} />
+                      <stop offset="100%" stopColor="#47745B" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="profitFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#647C8E" stopOpacity={0.1} />
+                      <stop offset="100%" stopColor="#647C8E" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
 
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E7EBEE" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E7EBEE" />
 
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#647C8E", fontSize: 11 }}
-                />
+                  <XAxis
+                    dataKey="month"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#647C8E", fontSize: 11 }}
+                  />
 
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#647C8E", fontSize: 11 }}
-                  tickFormatter={(value) => `₹${value / 1000}k`}
-                />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#647C8E", fontSize: 11 }}
+                    tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}k`}
+                  />
 
-                <Tooltip
-                  formatter={currencyTooltip}
-                  contentStyle={{
-                    border: "1px solid #E7EBEE",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
-                />
+                  <Tooltip
+                    formatter={currencyTooltip}
+                    contentStyle={{
+                      border: "1px solid #E7EBEE",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                    }}
+                  />
 
-                <Legend
-                  iconType="circle"
-                  iconSize={7}
-                  wrapperStyle={{ fontSize: "11px", paddingTop: "12px" }}
-                />
+                  <Legend
+                    iconType="circle"
+                    iconSize={7}
+                    wrapperStyle={{ fontSize: "11px", paddingTop: "12px" }}
+                  />
 
-                <Area
-                  type="monotone"
-                  dataKey="revenue"
-                  name="Revenue"
-                  stroke="#47745B"
-                  strokeWidth={2.5}
-                  fill="url(#revenueFill)"
-                  activeDot={{ r: 5 }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="profit"
-                  name="Profit"
-                  stroke="#647C8E"
-                  strokeWidth={2}
-                  fill="url(#profitFill)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    name="Revenue"
+                    stroke="#47745B"
+                    strokeWidth={2.5}
+                    fill="url(#revenueFill)"
+                    activeDot={{ r: 5 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="profit"
+                    name="Profit"
+                    stroke="#647C8E"
+                    strokeWidth={2}
+                    fill="url(#profitFill)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </article>
 
@@ -331,44 +404,50 @@ function Dashboard() {
           <div className="dashboard-card-header">
             <div>
               <h3>Regional Performance</h3>
-              <p>Revenue distribution</p>
+              <p>Order & revenue distribution</p>
             </div>
           </div>
 
           <div className="region-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={regionalData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={58}
-                  outerRadius={82}
-                  paddingAngle={3}
-                  stroke="none"
-                >
-                  {regionalData.map((region) => (
-                    <Cell key={region.name} fill={region.color} />
-                  ))}
-                </Pie>
+            {regionalData.length === 0 ? (
+              <div className="dashboard-empty">No regional sales recorded.</div>
+            ) : (
+              <>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={regionalData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={58}
+                      outerRadius={82}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
+                      {regionalData.map((region) => (
+                        <Cell key={region.name} fill={region.color} />
+                      ))}
+                    </Pie>
 
-                <Tooltip
-                  formatter={(value) => [`${value}%`, "Share"]}
-                  contentStyle={{
-                    border: "1px solid #E7EBEE",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+                    <Tooltip
+                      formatter={(value) => [`${value}%`, "Order Share"]}
+                      contentStyle={{
+                        border: "1px solid #E7EBEE",
+                        borderRadius: "8px",
+                        fontSize: "12px",
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
 
-            <div className="region-chart-center">
-              <strong>₹8.6L</strong>
-              <span>Total</span>
-            </div>
+                <div className="region-chart-center">
+                  <strong>{formatCurrency(Number(summary?.totalRevenue || 0))}</strong>
+                  <span>Total</span>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="region-list">
@@ -391,49 +470,54 @@ function Dashboard() {
           <div className="dashboard-card-header">
             <div>
               <h3>Sales Performance</h3>
-              <p>Monthly sales volume</p>
+              <p>Daily order volume ({dateRange})</p>
             </div>
           </div>
 
           <div className="dashboard-chart sales-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={filteredRevenueData}
-                margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E7EBEE" />
+            {trend.length === 0 ? (
+              <div className="dashboard-empty">No order volume recorded.</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={trend}
+                  margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E7EBEE" />
 
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#647C8E", fontSize: 11 }}
-                />
+                  <XAxis
+                    dataKey="month"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#647C8E", fontSize: 11 }}
+                  />
 
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#647C8E", fontSize: 11 }}
-                />
+                  <YAxis
+                    allowDecimals={false}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#647C8E", fontSize: 11 }}
+                  />
 
-                <Tooltip
-                  cursor={{ fill: "#F2F4F5" }}
-                  contentStyle={{
-                    border: "1px solid #E7EBEE",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
-                />
+                  <Tooltip
+                    cursor={{ fill: "#F2F4F5" }}
+                    contentStyle={{
+                      border: "1px solid #E7EBEE",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                    }}
+                  />
 
-                <Bar
-                  dataKey="sales"
-                  name="Sales"
-                  fill="#647C8E"
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={34}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+                  <Bar
+                    dataKey="orders"
+                    name="Orders"
+                    fill="#647C8E"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={34}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </article>
 
@@ -448,24 +532,27 @@ function Dashboard() {
           </div>
 
           <div className="product-list">
-            {topProducts.map((product, index) => (
-              <div className="product-row" key={product.name}>
-                <span className="product-rank">{String(index + 1).padStart(2, "0")}</span>
+            {topProducts.length === 0 ? (
+              <div className="dashboard-empty">No product sales recorded yet.</div>
+            ) : (
+              topProducts.map((product, index) => (
+                <div className="product-row" key={product.name}>
+                  <span className="product-rank">{String(index + 1).padStart(2, "0")}</span>
 
-                <div className="product-info">
-                  <strong>{product.name}</strong>
-                  <span>{product.units} units sold</span>
-                </div>
+                  <div className="product-info">
+                    <strong>{product.name}</strong>
+                    <span>{product.units} units sold</span>
+                  </div>
 
-                <div className="product-result">
-                  <strong>{formatCurrency(product.revenue)}</strong>
-                  <span className={product.change >= 0 ? "positive" : "negative"}>
-                    {product.change >= 0 ? "+" : ""}
-                    {product.change}%
-                  </span>
+                  <div className="product-result">
+                    <strong>{formatCurrency(product.revenue)}</strong>
+                    <span className={product.profit >= 0 ? "positive" : "negative"}>
+                      {formatCurrency(product.profit)} ({product.margin}%)
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </article>
       </section>
@@ -477,7 +564,11 @@ function Dashboard() {
             <p>Latest recorded sales activity</p>
           </div>
 
-          <button className="dashboard-view-all" type="button">
+          <button
+            className="dashboard-view-all"
+            type="button"
+            onClick={() => navigate("/transactions")}
+          >
             View all <ChevronRight size={15} />
           </button>
         </div>

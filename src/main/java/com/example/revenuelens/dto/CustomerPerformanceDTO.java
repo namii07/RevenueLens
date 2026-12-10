@@ -80,4 +80,9 @@ public class CustomerPerformanceDTO {
     public void setTotalSpent(BigDecimal totalSpent) {
         this.totalSpent = totalSpent;
     }
+
+    // Alias used by the frontend Reports page
+    public BigDecimal getTotalRevenue() {
+        return totalSpent;
+    }
 }

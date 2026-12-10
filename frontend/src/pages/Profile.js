@@ -1,5 +1,4 @@
-
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   User,
   Mail,
@@ -10,16 +9,20 @@ import {
   X,
   Lock,
 } from "lucide-react";
+import { toast } from "react-toastify";
 
 import PageHeader from "../components/layout/PageHeader";
 import Button from "../components/common/Button";
+import Modal from "../components/common/Modal";
 import { useAuth } from "../context/AuthContext";
+import authService from "../services/authService";
 import "./Profile.css";
 
 function Profile() {
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
 
   const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [formData, setFormData] = useState({
     name: user?.name || "",
@@ -27,6 +30,20 @@ function Profile() {
   });
 
   const [message, setMessage] = useState("");
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [passwordSaving, setPasswordSaving] = useState(false);
+
+  useEffect(() => {
+    setFormData({
+      name: user?.name || "",
+      email: user?.email || "",
+    });
+  }, [user]);
 
   const handleChange = (event) => {
     setFormData({
@@ -35,15 +52,56 @@ function Profile() {
     });
   };
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault();
+    setSaving(true);
+    setMessage("");
+    try {
+      await updateProfile({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+      });
+      setMessage("Profile updated successfully.");
+      toast.success("Profile updated.");
+      setIsEditing(false);
+    } catch (error) {
+      const msg = error.response?.data?.message || "Unable to update profile.";
+      setMessage(msg);
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    // Backend profile update will be connected later.
-    setMessage(
-      "Profile update will be enabled after backend integration."
-    );
-
-    setIsEditing(false);
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    if (passwordForm.newPassword.length < 8) {
+      toast.error("New password must contain at least 8 characters.");
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      toast.error("New password and confirmation do not match.");
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      await authService.changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      toast.success("Password updated successfully.");
+      setMessage("Password updated successfully.");
+      setPasswordForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+      setIsPasswordModalOpen(false);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to change password.");
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   return (
@@ -135,7 +193,7 @@ function Profile() {
                 </div>
 
                 <div className="profile-actions">
-                  <Button type="submit">
+                  <Button type="submit" loading={saving}>
                     <Save size={14} />
                     Save Changes
                   </Button>
@@ -213,17 +271,62 @@ function Profile() {
 
           <Button
             variant="secondary"
-            block
-            onClick={() =>
-              setMessage(
-                "Password management will be enabled after backend integration."
-              )
-            }
+            onClick={() => setIsPasswordModalOpen(true)}
           >
             Change Password
           </Button>
         </div>
       </div>
+
+      <Modal
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+        title="Change Password"
+      >
+        <form onSubmit={handlePasswordChange}>
+          <div className="form-group">
+            <label className="form-label">Current password</label>
+            <input
+              className="form-input"
+              type="password"
+              value={passwordForm.currentPassword}
+              onChange={(e) =>
+                setPasswordForm((p) => ({ ...p, currentPassword: e.target.value }))
+              }
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">New password</label>
+            <input
+              className="form-input"
+              type="password"
+              minLength={8}
+              value={passwordForm.newPassword}
+              onChange={(e) =>
+                setPasswordForm((p) => ({ ...p, newPassword: e.target.value }))
+              }
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Confirm new password</label>
+            <input
+              className="form-input"
+              type="password"
+              minLength={8}
+              value={passwordForm.confirmPassword}
+              onChange={(e) =>
+                setPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))
+              }
+              required
+            />
+          </div>
+          <Button type="submit" loading={passwordSaving}>
+            Update Password
+          </Button>
+        </form>
+      </Modal>
     </div>
   );
 }

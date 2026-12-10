@@ -39,6 +39,16 @@ public class SalesTransaction {
 
     private String region;
 
+    @Column(length = 50)
+    private String status = "Completed";
+
+    @Column(length = 50)
+    private String paymentMethod;
+
+    private String customerName;
+
+    private String productName;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "business_id", nullable = false)
     @JsonIgnore

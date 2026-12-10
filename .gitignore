@@ -48,3 +48,33 @@ frontend/.env.*
 
 # Build output
 target/
+
+rag-service/.venv/
+rag-service/data/
+rag-service/__pycache__/
+rag-service/app/__pycache__/
+
+# Python virtual environments and cache
+**/.venv/
+**/__pycache__/
+*.py[cod]
+
+# RAG generated vector database
+rag-service/data/
+rag-service/chroma_db/
+rag-service/vector_store/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+rag-service/.env
+rag-service/.env.*
+!rag-service/.env.example
+
+# Build artifacts
+**/node_modules/
+**/target/

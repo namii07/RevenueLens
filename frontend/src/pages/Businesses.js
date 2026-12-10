@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import {
   Plus,
@@ -9,39 +8,16 @@ import {
   Trash2,
   Eye,
   Briefcase,
+  Pencil,
 } from "lucide-react";
 
 import PageHeader from "../components/layout/PageHeader";
 import Button from "../components/common/Button";
 import Modal from "../components/common/Modal";
+import businessService from "../services/businessService";
+import { useBusiness } from "../context/BusinessContext";
+import { toast } from "react-toastify";
 import "./Businesses.css";
-
-const initialBusinesses = [
-  {
-    id: 1,
-    name: "Apex Retail Solutions",
-    industry: "Retail",
-    location: "Coimbatore, Tamil Nadu",
-    description: "Retail and consumer product business.",
-    createdAt: "15 Nov 2026",
-  },
-  {
-    id: 2,
-    name: "GreenLeaf Organics",
-    industry: "Food & Beverage",
-    location: "Chennai, Tamil Nadu",
-    description: "Organic food and grocery products.",
-    createdAt: "20 Nov 2026",
-  },
-  {
-    id: 3,
-    name: "NovaTech Systems",
-    industry: "Technology",
-    location: "Bengaluru, Karnataka",
-    description: "Technology products and services.",
-    createdAt: "25 Nov 2026",
-  },
-];
 
 const emptyForm = {
   name: "",
@@ -51,12 +27,21 @@ const emptyForm = {
 };
 
 function Businesses() {
-  const [businesses, setBusinesses] = useState(initialBusinesses);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingBusiness, setEditingBusiness] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
-  const [activeBusiness, setActiveBusiness] = useState(1);
   const [selectedBusiness, setSelectedBusiness] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState("");
+  const {
+    businesses,
+    activeBusinessId,
+    loading,
+    error,
+    refreshBusinesses,
+    selectBusiness,
+  } = useBusiness();
 
   const filteredBusinesses = businesses.filter((business) =>
     `${business.name} ${business.industry} ${business.location}`
@@ -73,48 +58,79 @@ function Businesses() {
     }));
   };
 
-  const handleCreate = (event) => {
-    event.preventDefault();
-
-    const newBusiness = {
-      ...formData,
-      id: Date.now(),
-      createdAt: new Date().toLocaleDateString("en-IN"),
-    };
-
-    setBusinesses((previous) => [
-      ...previous,
-      newBusiness,
-    ]);
-
+  const openCreateModal = () => {
+    setEditingBusiness(null);
     setFormData(emptyForm);
-    setIsModalOpen(false);
+    setIsModalOpen(true);
   };
 
-  const handleDelete = (id) => {
+  const openEditModal = (business) => {
+    setEditingBusiness(business);
+    setFormData({
+      name: business.name || "",
+      industry: business.industry || "",
+      location: business.location || "",
+      description: business.description || "",
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleCreate = async (event) => {
+    event.preventDefault();
+
+    try {
+      setSaving(true);
+      setPageError("");
+      if (editingBusiness) {
+        await businessService.update(editingBusiness.id, formData);
+        toast.success("Business updated.");
+      } else {
+        await businessService.create(formData);
+        toast.success("Business created.");
+      }
+
+      await refreshBusinesses();
+
+      setFormData(emptyForm);
+      setEditingBusiness(null);
+      setIsModalOpen(false);
+    } catch (error) {
+      const msg = error.response?.data?.message || "Failed to save business. Please try again.";
+      setPageError(msg);
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to remove this business?"
     );
 
     if (!confirmed) return;
 
-    setBusinesses((previous) =>
-      previous.filter((business) => business.id !== id)
-    );
+    try {
+      await businessService.delete(id);
 
-    if (activeBusiness === id) {
-      setActiveBusiness(null);
+      await refreshBusinesses();
+      toast.success("Business removed.");
+
+      if (String(activeBusinessId) === String(id)) {
+        selectBusiness(null);
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to delete business.");
     }
   };
 
   return (
     <div className="businesses-page">
-
       <PageHeader
         title="Businesses"
         description="Manage your business profiles and workspaces."
         action={
-          <Button onClick={() => setIsModalOpen(true)}>
+          <Button onClick={openCreateModal}>
             <Plus size={17} />
             Add Business
           </Button>
@@ -141,7 +157,7 @@ function Businesses() {
         {filteredBusinesses.map((business) => (
           <div
             className={`business-card ${
-              activeBusiness === business.id ? "selected" : ""
+              String(activeBusinessId) === String(business.id) ? "selected" : ""
             }`}
             key={business.id}
           >
@@ -150,10 +166,8 @@ function Businesses() {
                 <Building2 size={22} />
               </div>
 
-              {activeBusiness === business.id && (
-                <span className="business-active-badge">
-                  Active
-                </span>
+              {String(activeBusinessId) === String(business.id) && (
+                <span className="business-active-badge">Active</span>
               )}
             </div>
 
@@ -189,6 +203,15 @@ function Businesses() {
               </button>
 
               <button
+                className="business-view-button"
+                onClick={() => openEditModal(business)}
+                aria-label={`Edit ${business.name}`}
+              >
+                <Pencil size={15} />
+                Edit
+              </button>
+
+              <button
                 className="business-delete-button"
                 onClick={() => handleDelete(business.id)}
                 aria-label={`Delete ${business.name}`}
@@ -197,10 +220,10 @@ function Businesses() {
               </button>
             </div>
 
-            {activeBusiness !== business.id && (
+            {String(activeBusinessId) !== String(business.id) && (
               <button
                 className="business-select-button"
-                onClick={() => setActiveBusiness(business.id)}
+                onClick={() => selectBusiness(business.id)}
               >
                 Select workspace
               </button>
@@ -209,7 +232,13 @@ function Businesses() {
         ))}
       </div>
 
-      {filteredBusinesses.length === 0 && (
+      {(error || pageError) && (
+        <div className="businesses-empty"><p>{pageError || error}</p></div>
+      )}
+
+      {loading && <div className="businesses-empty"><p>Loading businesses…</p></div>}
+
+      {filteredBusinesses.length === 0 && !loading && (
         <div className="businesses-empty">
           <Briefcase size={35} />
           <h3>No businesses found</h3>
@@ -217,11 +246,14 @@ function Businesses() {
         </div>
       )}
 
-      {/* Create Business Modal */}
+      {/* Create / Edit Business Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Create a Business"
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingBusiness(null);
+        }}
+        title={editingBusiness ? "Edit Business" : "Create a Business"}
       >
         <form onSubmit={handleCreate}>
           <div className="form-group">
@@ -280,9 +312,15 @@ function Businesses() {
             />
           </div>
 
-          <Button type="submit" className="business-submit">
-            Create Business
+          <Button type="submit" className="business-submit" loading={saving}>
+            {editingBusiness ? "Save Changes" : "Create Business"}
           </Button>
+
+          {pageError && (
+            <div className="form-error">
+              {pageError}
+            </div>
+          )}
         </form>
       </Modal>
 
@@ -314,7 +352,6 @@ function Businesses() {
           </div>
         )}
       </Modal>
-
     </div>
   );
 }

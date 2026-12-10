@@ -19,4 +19,12 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByBusinessIdAndExternalCustomerId(
             Long businessId, String externalCustomerId);
+
+    List<Customer> findByBusinessIdAndNameIgnoreCase(
+            Long businessId, String name);
+
+    Optional<Customer> findByBusinessIdAndEmailIgnoreCase(
+            Long businessId, String email);
+
+    long countByBusinessId(Long businessId);
 }
