@@ -25,7 +25,7 @@ public class Business {
 
     private String industry;
 
-    @Column(length = 500)
+    @Column(length = 1000)
     private String description;
 
     private LocalDateTime createdAt = LocalDateTime.now();

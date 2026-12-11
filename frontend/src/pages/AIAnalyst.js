@@ -14,6 +14,8 @@ import {
 import { toast } from "react-toastify";
 
 import PageHeader from "../components/layout/PageHeader";
+import MarkdownMessage from "../components/common/MarkdownMessage";
+import { extractTrailingSourcesSection } from "../utils/markdownUtils";
 import aiService from "../services/aiService";
 import { useBusiness } from "../context/BusinessContext";
 import "./AIAnalyst.css";
@@ -301,42 +303,92 @@ function AIAnalyst() {
           </div>
 
           <div className="ai-messages" aria-live="polite">
-            {messages.map((message, index) => (
-              <div key={`${message.role}-${index}`} className={`ai-message ai-message-${message.role}`}>
-                {message.role === "assistant" && <div className="ai-message-avatar"><Bot size={15} /></div>}
-                <div className="ai-message-content">
-                  {message.role === "assistant" && message.route && (
-                    <div
-                      className={`ai-route-badge ${
-                        message.route === "DATABASE" ? "ai-route-database" : "ai-route-rag"
-                      }`}
-                    >
-                      {message.route === "DATABASE" ? (
-                        <>
-                          <Database size={10} /> Database Intelligence
-                        </>
-                      ) : (
-                        <>
-                          <FileText size={10} /> Document RAG
-                        </>
-                      )}
+            {messages.map((message, index) => {
+              const isAssistant = message.role === "assistant";
+              const { body, extractedSources } = isAssistant
+                ? extractTrailingSourcesSection(message.content)
+                : { body: message.content, extractedSources: [] };
+              const apiSources = Array.isArray(message.sources) ? message.sources : [];
+              const displaySources =
+                apiSources.length > 0 ? apiSources : extractedSources;
+              const renderedContent = isAssistant ? body : message.content;
+
+              return (
+                <div
+                  key={`${message.role}-${index}`}
+                  className={`ai-message ai-message-${message.role}`}
+                >
+                  {isAssistant && (
+                    <div className="ai-message-avatar">
+                      <Bot size={15} />
                     </div>
                   )}
-                  <p>{message.content}</p>
-                  {message.sources && message.sources.length > 0 && (
-                    <div className="ai-source-list">
-                      <span>Sources</span>
-                      {message.sources.map((source, sourceIndex) => (
-                        <div className="ai-source-chip" key={`${source.documentName}-${source.pageNumber}-${sourceIndex}`}>
-                          <FileText size={12} />
-                          {source.documentName} · {/^\d+$/.test(String(source.pageNumber || "")) ? `Page ${source.pageNumber}` : source.pageNumber}
+                  <div className="ai-message-content">
+                    {isAssistant && message.route && (
+                      <div
+                        className={`ai-route-badge ${
+                          message.route === "DATABASE"
+                            ? "ai-route-database"
+                            : "ai-route-rag"
+                        }`}
+                      >
+                        {message.route === "DATABASE" ? (
+                          <>
+                            <Database size={10} /> Database Intelligence
+                          </>
+                        ) : (
+                          <>
+                            <FileText size={10} /> Document RAG
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {(renderedContent || !isAssistant) && (
+                      <div
+                        className={`ai-message-bubble ${
+                          isAssistant
+                            ? "ai-bubble-assistant"
+                            : "ai-bubble-user"
+                        }`}
+                      >
+                        {isAssistant ? (
+                          <MarkdownMessage content={renderedContent} />
+                        ) : (
+                          <p className="ai-user-text">{message.content}</p>
+                        )}
+                      </div>
+                    )}
+
+                    {isAssistant && displaySources.length > 0 && (
+                      <div className="ai-source-list" aria-label="Sources">
+                        <span>Sources</span>
+                        <div className="ai-source-chips">
+                          {displaySources.map((source, sourceIndex) => (
+                            <div
+                              className="ai-source-chip"
+                              key={`${source.documentName}-${source.pageNumber}-${sourceIndex}`}
+                            >
+                              <FileText size={12} />
+                              <span>
+                                {source.documentName}
+                                {source.pageNumber
+                                  ? ` · ${
+                                      /^\d+$/.test(String(source.pageNumber))
+                                        ? `Page ${source.pageNumber}`
+                                        : source.pageNumber
+                                    }`
+                                  : ""}
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {sending && (
               <div className="ai-message ai-message-assistant">

@@ -39,6 +39,9 @@ public class Product {
 
     private Integer stock = 0;
 
+    @Column(length = 1000)
+    private String description;
+
     @JsonProperty("price")
     public BigDecimal getPrice() {
         return costPrice;

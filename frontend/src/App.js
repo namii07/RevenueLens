@@ -51,6 +51,7 @@ function App() {
           <Route path="/reports" element={<Reports />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/ai-analyst" element={<AIAnalyst />} />
+          <Route path="/knowledge-base" element={<AIAnalyst />} />
         </Route>
 
         {/* Default routes */}

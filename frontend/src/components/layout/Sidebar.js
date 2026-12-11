@@ -13,6 +13,7 @@ import {
   LogOut,
   TrendingUp,
   Bot,
+  BookOpen,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
@@ -27,6 +28,7 @@ const navigationItems = [
   { label: "Data Imports", path: "/imports", icon: Upload },
   { label: "Analytics", path: "/analytics", icon: ChartNoAxesCombined },
   { label: "AI Analyst", path: "/ai-analyst", icon: Bot },
+  { label: "Knowledge Base", path: "/knowledge-base", icon: BookOpen },
   { label: "Reports", path: "/reports", icon: FileBarChart },
 ];
 

@@ -2,6 +2,7 @@ package com.example.revenuelens;
 
 import com.example.revenuelens.dto.*;
 import com.example.revenuelens.entity.*;
+import com.example.revenuelens.exception.GlobalExceptionHandler;
 import com.example.revenuelens.exception.InvalidRequestException;
 import com.example.revenuelens.exception.ResourceNotFoundException;
 import com.example.revenuelens.repository.*;
@@ -10,6 +11,10 @@ import io.jsonwebtoken.JwtException;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.ByteArrayInputStream;
@@ -252,5 +257,108 @@ class RevenueLensServicesTests {
         invalidQty.setUnitPrice(new BigDecimal("100"));
         assertThrows(InvalidRequestException.class, () ->
                 service.addTransaction(invalidQty, 1L, "u@test.com"));
+    }
+
+    @Test
+    void businessServiceValidatesLengthsAndGlobalHandlerDistinguishesTruncationVsConflict() {
+        BusinessRepository businessRepo = mock(BusinessRepository.class);
+        UserRepository userRepo = mock(UserRepository.class);
+        SalesTransactionRepository txnRepo = mock(SalesTransactionRepository.class);
+        ProductRepository productRepo = mock(ProductRepository.class);
+        CustomerRepository customerRepo = mock(CustomerRepository.class);
+        DataImportRepository importRepo = mock(DataImportRepository.class);
+
+        BusinessService service = new BusinessService(
+                businessRepo, userRepo, txnRepo, importRepo, productRepo, customerRepo);
+
+        User owner = new User();
+        owner.setId(7L);
+        owner.setEmail("owner@test.com");
+        when(userRepo.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
+        when(businessRepo.save(any(Business.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Business oversizedDesc = new Business();
+        oversizedDesc.setName("Valid Biz");
+        oversizedDesc.setDescription("x".repeat(1001));
+        assertThrows(InvalidRequestException.class, () ->
+                service.createBusiness(oversizedDesc, "owner@test.com"));
+
+        Business validBiz = new Business();
+        validBiz.setName("  Apex Second Branch  ");
+        validBiz.setIndustry("  Retail  ");
+        validBiz.setLocation("  Chennai  ");
+        validBiz.setDescription("  600 chars allowed: " + "a".repeat(580));
+        Business saved = service.createBusiness(validBiz, "owner@test.com");
+        assertEquals("Apex Second Branch", saved.getName());
+        assertEquals(599, saved.getDescription().length());
+
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/businesses");
+
+        ResponseEntity<ApiErrorDTO> truncResp = handler.handleDataIntegrityViolation(
+                new DataIntegrityViolationException("Data truncation: Data too long for column 'description'"), req);
+        assertEquals(HttpStatus.BAD_REQUEST, truncResp.getStatusCode());
+
+        ResponseEntity<ApiErrorDTO> dupResp = handler.handleDataIntegrityViolation(
+                new DataIntegrityViolationException("Duplicate entry 'SKU-1' for key 'products.UK'"), req);
+        assertEquals(HttpStatus.CONFLICT, dupResp.getStatusCode());
+    }
+
+    @Test
+    void reportServiceAppliesCategoryProductAndRegionFilters() {
+        BusinessRepository businessRepo = mock(BusinessRepository.class);
+        SalesAnalyticsService analyticsService = mock(SalesAnalyticsService.class);
+        SalesTransactionRepository txnRepo = mock(SalesTransactionRepository.class);
+        ReportService reportService = new ReportService(businessRepo, analyticsService, txnRepo);
+
+        Business biz = new Business();
+        biz.setId(10L);
+        biz.setName("Acme Retail");
+        when(businessRepo.findByIdAndOwnerEmail(10L, "owner@test.com")).thenReturn(Optional.of(biz));
+
+        Product electronics = new Product();
+        electronics.setId(1L);
+        electronics.setName("Laptop Pro");
+        electronics.setCategory("Electronics");
+
+        Product furniture = new Product();
+        furniture.setId(2L);
+        furniture.setName("Office Desk");
+        furniture.setCategory("Furniture");
+
+        SalesTransaction t1 = new SalesTransaction();
+        t1.setExternalOrderId("ORD-1");
+        t1.setTransactionDate(LocalDate.of(2026, 12, 1));
+        t1.setQuantity(2);
+        t1.setUnitPrice(new BigDecimal("1000.00"));
+        t1.setUnitCost(new BigDecimal("600.00"));
+        t1.setProduct(electronics);
+        t1.setProductName("Laptop Pro");
+        t1.setCustomerName("Arun");
+        t1.setRegion("South");
+        t1.setStatus("Completed");
+
+        SalesTransaction t2 = new SalesTransaction();
+        t2.setExternalOrderId("ORD-2");
+        t2.setTransactionDate(LocalDate.of(2026, 12, 2));
+        t2.setQuantity(1);
+        t2.setUnitPrice(new BigDecimal("500.00"));
+        t2.setUnitCost(new BigDecimal("300.00"));
+        t2.setProduct(furniture);
+        t2.setProductName("Office Desk");
+        t2.setCustomerName("Priya");
+        t2.setRegion("North");
+        t2.setStatus("Completed");
+
+        when(txnRepo.findByBusinessIdOrderByTransactionDateDescIdDesc(10L)).thenReturn(List.of(t1, t2));
+
+        ReportService.GeneratedReport filteredCsv = reportService.generateReport(
+                10L, "revenue-summary", "csv", null, null, "Electronics", null, "South", "owner@test.com");
+        String csvText = new String(filteredCsv.bytes(), StandardCharsets.UTF_8);
+        assertTrue(csvText.contains("Category: Electronics"));
+        assertTrue(csvText.contains("Region: South"));
+        assertTrue(csvText.contains("Laptop Pro"));
+        assertFalse(csvText.contains("Office Desk"));
+        assertTrue(csvText.contains("2000.00"));
     }
 }

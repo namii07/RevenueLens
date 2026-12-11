@@ -15,6 +15,7 @@ function Register() {
     name: "",
     email: "",
     password: "",
+    confirmPassword: "",
   });
 
   const [error, setError] = useState("");
@@ -39,8 +40,17 @@ function Register() {
       return;
     }
 
+    if (formData.password !== formData.confirmPassword) {
+      setError("Password and confirm password do not match.");
+      return;
+    }
+
     try {
-      await register(formData);
+      await register({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+      });
 
       setSuccess("Account created successfully. Please sign in.");
 
@@ -171,6 +181,24 @@ function Register() {
               <span className="auth-field-hint">
                 Use at least 8 characters.
               </span>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="confirmPassword">
+                Confirm password
+              </label>
+
+              <input
+                id="confirmPassword"
+                type={showPassword ? "text" : "password"}
+                name="confirmPassword"
+                className="form-input"
+                placeholder="Re-enter your password"
+                value={formData.confirmPassword}
+                onChange={handleChange}
+                minLength={8}
+                required
+              />
             </div>
 
             <Button

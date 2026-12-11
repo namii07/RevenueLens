@@ -111,6 +111,7 @@ public class ProductService {
         product.setName(changes.getName().trim());
         product.setCategory(changes.getCategory());
         product.setCostPrice(changes.getCostPrice());
+        product.setDescription(changes.getDescription());
         if (changes.getStock() != null) {
             product.setStock(changes.getStock());
         }

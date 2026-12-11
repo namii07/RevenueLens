@@ -46,15 +46,12 @@ public class BusinessService {
             Business business,
             String email) {
 
-        if (business.getName() == null || business.getName().isBlank()) {
-            throw new InvalidRequestException("Business name is required");
-        }
+        validateAndNormalizeBusiness(business);
 
         User owner = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "User not found"));
 
-        business.setName(business.getName().trim());
         business.setOwner(owner);
 
         return businessRepository.save(business);
@@ -99,14 +96,47 @@ public class BusinessService {
         Business business = businessRepository.findByIdAndOwnerEmail(id, email)
                 .orElseThrow(() -> new ResourceNotFoundException("Business not found"));
 
-        if (changes.getName() == null || changes.getName().isBlank()) {
-            throw new InvalidRequestException("Business name is required");
-        }
+        validateAndNormalizeBusiness(changes);
 
-        business.setName(changes.getName().trim());
+        business.setName(changes.getName());
         business.setIndustry(changes.getIndustry());
         business.setLocation(changes.getLocation());
         business.setDescription(changes.getDescription());
         return businessRepository.save(business);
+    }
+
+    private void validateAndNormalizeBusiness(Business business) {
+        if (business.getName() == null || business.getName().isBlank()) {
+            throw new InvalidRequestException("Business name is required");
+        }
+        String name = business.getName().trim();
+        if (name.length() > 255) {
+            throw new InvalidRequestException("Business name must not exceed 255 characters");
+        }
+        business.setName(name);
+
+        if (business.getIndustry() != null) {
+            String industry = business.getIndustry().trim();
+            if (industry.length() > 255) {
+                throw new InvalidRequestException("Industry must not exceed 255 characters");
+            }
+            business.setIndustry(industry);
+        }
+
+        if (business.getLocation() != null) {
+            String location = business.getLocation().trim();
+            if (location.length() > 255) {
+                throw new InvalidRequestException("Location must not exceed 255 characters");
+            }
+            business.setLocation(location);
+        }
+
+        if (business.getDescription() != null) {
+            String description = business.getDescription().trim();
+            if (description.length() > 1000) {
+                throw new InvalidRequestException("Description must not exceed 1000 characters");
+            }
+            business.setDescription(description);
+        }
     }
 }

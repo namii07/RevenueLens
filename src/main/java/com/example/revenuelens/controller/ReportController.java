@@ -30,6 +30,9 @@ public class ReportController {
             @RequestParam(defaultValue = "pdf") String format,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String product,
+            @RequestParam(required = false) String region,
             Authentication authentication) {
 
         ReportService.GeneratedReport report = reportService.generateReport(
@@ -38,6 +41,9 @@ public class ReportController {
                 format,
                 startDate,
                 endDate,
+                category,
+                product,
+                region,
                 authentication.getName()
         );
 

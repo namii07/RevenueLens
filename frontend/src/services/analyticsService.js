@@ -68,11 +68,20 @@ const analyticsService = {
       })
       .then((r) => r.data),
 
-  exportReport: (businessId, reportType, format, startDate, endDate) => {
+  exportReport: (businessId, reportType, format, startDate, endDate, filters = {}) => {
     const params = { businessId, reportType, format };
     if (startDate && endDate) {
       params.startDate = startDate;
       params.endDate = endDate;
+    }
+    if (filters.category && filters.category !== "All") {
+      params.category = filters.category;
+    }
+    if (filters.product && filters.product !== "All") {
+      params.product = filters.product;
+    }
+    if (filters.region && filters.region !== "All") {
+      params.region = filters.region;
     }
     return api.get("/api/reports/export", {
       params,

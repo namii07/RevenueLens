@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ResponsiveContainer,
   AreaChart,
   Area,
   BarChart,
   Bar,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -173,6 +175,54 @@ function Analytics() {
     const num = Number(val);
     return `${num >= 0 ? "+" : ""}${num.toFixed(1)}% vs prior`;
   };
+
+  // Aggregate daily records into monthly totals and project only if >= 3 historical months exist
+  const forecastSeries = useMemo(() => {
+    const monthlyMap = new Map();
+    liveRevenueData.forEach((pt) => {
+      if (!pt.month || String(pt.month).length < 7) return;
+      const ym = String(pt.month).slice(0, 7);
+      monthlyMap.set(ym, (monthlyMap.get(ym) || 0) + Number(pt.revenue || 0));
+    });
+
+    const sortedMonths = Array.from(monthlyMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([period, actual]) => ({ period, actual: Number(actual.toFixed(2)), forecast: null }));
+
+    if (sortedMonths.length < 3) {
+      return { supported: false, count: sortedMonths.length, series: sortedMonths };
+    }
+
+    const n = sortedMonths.length;
+    let sumX = 0;
+    let sumY = 0;
+    let sumXY = 0;
+    let sumXX = 0;
+    sortedMonths.forEach((item, idx) => {
+      sumX += idx;
+      sumY += item.actual;
+      sumXY += idx * item.actual;
+      sumXX += idx * idx;
+    });
+    const denom = n * sumXX - sumX * sumX;
+    const slope = denom === 0 ? 0 : (n * sumXY - sumX * sumY) / denom;
+    const intercept = (sumY - slope * sumX) / n;
+
+    const series = sortedMonths.map((item, idx) => ({
+      ...item,
+      forecast: idx === n - 1 ? item.actual : null,
+    }));
+
+    const [lastYear, lastMonth] = sortedMonths[n - 1].period.split("-").map(Number);
+    for (let step = 1; step <= 2; step += 1) {
+      const d = new Date(lastYear, lastMonth - 1 + step, 1);
+      const nextPeriod = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")} (Forecast)`;
+      const projected = Math.max(0, Number((intercept + slope * (n - 1 + step)).toFixed(2)));
+      series.push({ period: nextPeriod, actual: null, forecast: projected });
+    }
+
+    return { supported: true, count: sortedMonths.length, series };
+  }, [liveRevenueData]);
 
   return (
     <div className="analytics-page">
@@ -494,6 +544,61 @@ function Analytics() {
               <strong>{Number(insights?.returningCustomers || 0)} ({Number(insights?.returningCustomerPercentage || 0).toFixed(1)}%)</strong>
             </div>
           </div>
+        </div>
+      </div>
+
+      <div className="analytics-chart-card revenue-analysis-card" style={{ marginTop: "20px" }}>
+        <div className="analytics-chart-heading">
+          <div>
+            <h3>Monthly Revenue &amp; Trend Forecast</h3>
+            <p>
+              {forecastSeries.supported
+                ? `Actual monthly revenue (${forecastSeries.count} months) vs linear-trend 2-month projection`
+                : "Actual historical figures shown separately from forecasts (requires at least 3 monthly periods to project)."}
+            </p>
+          </div>
+          <span className="analytics-chart-period">
+            {forecastSeries.supported ? "Actual + Forecast" : "Actual Only"}
+          </span>
+        </div>
+
+        <div className="analytics-chart">
+          {!forecastSeries.supported ? (
+            <div className="dashboard-empty">
+              {forecastSeries.count === 0
+                ? "No historical transaction months available for forecasting."
+                : `Found ${forecastSeries.count} month(s) of history. Record transactions across at least 3 distinct months to unlock revenue forecasting.`}
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={forecastSeries.series} margin={{ top: 10, right: 16, left: 10, bottom: 0 }}>
+                <CartesianGrid stroke="#E7EBEE" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="period" axisLine={false} tickLine={false} tick={{ fill: "#647C8E", fontSize: 11 }} />
+                <YAxis tickFormatter={currencyAxis} axisLine={false} tickLine={false} tick={{ fill: "#647C8E", fontSize: 10 }} />
+                <Tooltip formatter={(value) => (value == null ? "—" : formatCurrency(value))} />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="actual"
+                  name="Actual Revenue"
+                  stroke="#172B3A"
+                  strokeWidth={2.5}
+                  dot={{ r: 4 }}
+                  connectNulls={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="forecast"
+                  name="Forecasted Revenue"
+                  stroke="#47745B"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 4"
+                  dot={{ r: 4 }}
+                  connectNulls={true}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
     </div>

@@ -37,6 +37,8 @@ public class Customer {
 
     private String phone;
 
+    private String location;
+
     @Column(length = 50)
     private String type = "Individual";
 

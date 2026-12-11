@@ -33,10 +33,15 @@ CALL revenuelens_add_column_if_missing('sales_transactions', 'customer_name', 'V
 CALL revenuelens_add_column_if_missing('sales_transactions', 'product_name', 'VARCHAR(255) NULL');
 
 CALL revenuelens_add_column_if_missing('products', 'stock', 'INT DEFAULT 0');
+CALL revenuelens_add_column_if_missing('products', 'description', 'VARCHAR(1000) NULL');
 CALL revenuelens_add_column_if_missing('customers', 'type', "VARCHAR(50) DEFAULT 'Individual'");
+CALL revenuelens_add_column_if_missing('customers', 'location', 'VARCHAR(255) NULL');
 CALL revenuelens_add_column_if_missing('data_imports', 'import_type', "VARCHAR(50) DEFAULT 'Sales'");
 CALL revenuelens_add_column_if_missing('businesses', 'location', 'VARCHAR(255) NULL');
-CALL revenuelens_add_column_if_missing('businesses', 'description', 'VARCHAR(500) NULL');
+CALL revenuelens_add_column_if_missing('businesses', 'description', 'VARCHAR(1000) NULL');
+
+-- Non-destructively widen businesses.description to 1000 characters if smaller
+ALTER TABLE `businesses` MODIFY COLUMN `description` VARCHAR(1000) NULL;
 
 DROP PROCEDURE IF EXISTS revenuelens_add_column_if_missing;
 

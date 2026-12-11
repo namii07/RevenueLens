@@ -25,6 +25,7 @@ const emptyForm = {
   name: "",
   email: "",
   phone: "",
+  location: "",
   type: "Individual",
 };
 
@@ -160,6 +161,7 @@ function Customers() {
       name: customer.name || "",
       email: customer.email || "",
       phone: customer.phone || "",
+      location: customer.location || "",
       type: customer.type || "Individual",
     });
     setIsModalOpen(true);
@@ -193,6 +195,7 @@ function Customers() {
       name: formData.name.trim(),
       email: formData.email.trim(),
       phone: formData.phone.trim(),
+      location: (formData.location || "").trim(),
       type: formData.type,
     };
 
@@ -355,6 +358,7 @@ function Customers() {
               <th>Customer</th>
               <th>Email Address</th>
               <th>Phone Number</th>
+              <th>Location</th>
               <th>Type</th>
               <th>Orders</th>
               <th>Total Spent</th>
@@ -389,6 +393,8 @@ function Customers() {
                       {customer.phone || "—"}
                     </div>
                   </td>
+
+                  <td>{customer.location || "—"}</td>
 
                   <td>
                     <span
@@ -515,6 +521,18 @@ function Customers() {
               onChange={handleChange}
               placeholder="Enter phone number"
               required
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Location</label>
+            <input
+              className="form-input"
+              name="location"
+              value={formData.location}
+              onChange={handleChange}
+              placeholder="City, State"
+              maxLength={255}
             />
           </div>
 

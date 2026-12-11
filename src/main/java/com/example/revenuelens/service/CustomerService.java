@@ -125,6 +125,7 @@ public class CustomerService {
         customer.setName(changes.getName().trim());
         customer.setEmail(changes.getEmail());
         customer.setPhone(changes.getPhone());
+        customer.setLocation(changes.getLocation());
         if (changes.getType() != null && !changes.getType().isBlank()) {
             customer.setType(changes.getType());
         }

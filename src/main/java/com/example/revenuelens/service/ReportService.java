@@ -24,8 +24,12 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ReportService {
@@ -50,6 +54,19 @@ public class ReportService {
             LocalDate startDate,
             LocalDate endDate,
             String email) {
+        return generateReport(businessId, reportType, format, startDate, endDate, null, null, null, email);
+    }
+
+    public GeneratedReport generateReport(
+            Long businessId,
+            String reportType,
+            String format,
+            LocalDate startDate,
+            LocalDate endDate,
+            String category,
+            String product,
+            String region,
+            String email) {
 
         Business business = businessRepository.findByIdAndOwnerEmail(businessId, email)
                 .orElseThrow(() -> new ResourceNotFoundException("Business not found or you do not have access"));
@@ -64,7 +81,8 @@ public class ReportService {
         String normalizedType = normalizeReportType(reportType);
         String normalizedFormat = normalizeFormat(format);
 
-        ReportPayload payload = collectReportPayload(business, normalizedType, startDate, endDate, email);
+        ReportPayload payload = collectReportPayload(
+                business, normalizedType, startDate, endDate, category, product, region, email);
 
         String slug = normalizedType + "-" + businessId;
         return switch (normalizedFormat) {
@@ -89,34 +107,220 @@ public class ReportService {
             String reportType,
             LocalDate startDate,
             LocalDate endDate,
+            String category,
+            String product,
+            String region,
             String email) {
 
         boolean filtered = startDate != null && endDate != null;
         Long businessId = business.getId();
 
-        DashboardSummaryDTO summary = filtered
-                ? analyticsService.getDashboardSummaryByDateRange(businessId, startDate, endDate, email)
-                : analyticsService.getDashboardSummary(businessId, email);
+        String categoryFilter = normalizeFilterValue(category);
+        String productFilter = normalizeFilterValue(product);
+        String regionFilter = normalizeFilterValue(region);
+        boolean hasDimensionFilters = categoryFilter != null || productFilter != null || regionFilter != null;
 
-        List<ProductPerformanceDTO> products = filtered
-                ? analyticsService.getProductPerformanceByDateRange(businessId, startDate, endDate, email)
-                : analyticsService.getProductPerformance(businessId, email);
-
-        List<RegionPerformanceDTO> regions = filtered
-                ? analyticsService.getRegionPerformanceByDateRange(businessId, startDate, endDate, email)
-                : analyticsService.getRegionPerformance(businessId, email);
-
-        List<CustomerPerformanceDTO> customers = filtered
-                ? analyticsService.getCustomerPerformanceByDateRange(businessId, startDate, endDate, email)
-                : analyticsService.getCustomerPerformance(businessId, email);
-
-        List<SalesTransaction> transactions = filtered
+        List<SalesTransaction> rawTransactions = filtered
                 ? transactionRepository.findByBusinessIdAndTransactionDateBetweenOrderByTransactionDateDescIdDesc(
                         businessId, startDate, endDate)
                 : transactionRepository.findByBusinessIdOrderByTransactionDateDescIdDesc(businessId);
 
-        String periodLabel = filtered ? (startDate + " to " + endDate) : "All Time";
-        return new ReportPayload(business.getName(), reportType, periodLabel, summary, products, regions, customers, transactions);
+        List<SalesTransaction> transactions = hasDimensionFilters
+                ? rawTransactions.stream()
+                        .filter(t -> matchesDimensionFilters(t, categoryFilter, productFilter, regionFilter))
+                        .toList()
+                : rawTransactions;
+
+        DashboardSummaryDTO summary;
+        List<ProductPerformanceDTO> products;
+        List<RegionPerformanceDTO> regions;
+        List<CustomerPerformanceDTO> customers;
+
+        if (!hasDimensionFilters) {
+            summary = filtered
+                    ? analyticsService.getDashboardSummaryByDateRange(businessId, startDate, endDate, email)
+                    : analyticsService.getDashboardSummary(businessId, email);
+            products = filtered
+                    ? analyticsService.getProductPerformanceByDateRange(businessId, startDate, endDate, email)
+                    : analyticsService.getProductPerformance(businessId, email);
+            regions = filtered
+                    ? analyticsService.getRegionPerformanceByDateRange(businessId, startDate, endDate, email)
+                    : analyticsService.getRegionPerformance(businessId, email);
+            customers = filtered
+                    ? analyticsService.getCustomerPerformanceByDateRange(businessId, startDate, endDate, email)
+                    : analyticsService.getCustomerPerformance(businessId, email);
+        } else {
+            List<SalesTransaction> activeTxns = transactions.stream()
+                    .filter(t -> t.getStatus() == null || !"cancelled".equalsIgnoreCase(t.getStatus().trim()))
+                    .toList();
+            summary = aggregateSummary(activeTxns);
+            products = aggregateProducts(activeTxns);
+            regions = aggregateRegions(activeTxns);
+            customers = aggregateCustomers(activeTxns);
+        }
+
+        List<String> periodParts = new ArrayList<>();
+        periodParts.add(filtered ? (startDate + " to " + endDate) : "All Time");
+        if (categoryFilter != null) periodParts.add("Category: " + categoryFilter);
+        if (productFilter != null) periodParts.add("Product: " + productFilter);
+        if (regionFilter != null) periodParts.add("Region: " + regionFilter);
+
+        return new ReportPayload(
+                business.getName(),
+                reportType,
+                String.join(" | ", periodParts),
+                summary,
+                products,
+                regions,
+                customers,
+                transactions);
+    }
+
+    private String normalizeFilterValue(String value) {
+        if (value == null || value.isBlank() || "all".equalsIgnoreCase(value.trim())) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private boolean matchesDimensionFilters(
+            SalesTransaction t, String categoryFilter, String productFilter, String regionFilter) {
+        if (categoryFilter != null) {
+            String txnCat = (t.getProduct() != null && t.getProduct().getCategory() != null && !t.getProduct().getCategory().isBlank())
+                    ? t.getProduct().getCategory().trim()
+                    : "General";
+            if (!txnCat.equalsIgnoreCase(categoryFilter)) {
+                return false;
+            }
+        }
+        if (productFilter != null) {
+            String txnProd = nonBlank(
+                    t.getProductName(),
+                    t.getProduct() != null ? t.getProduct().getName() : "");
+            if (!txnProd.trim().equalsIgnoreCase(productFilter)) {
+                return false;
+            }
+        }
+        if (regionFilter != null) {
+            String txnRegion = nonBlank(t.getRegion(), "General").trim();
+            if (!txnRegion.equalsIgnoreCase(regionFilter)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private DashboardSummaryDTO aggregateSummary(List<SalesTransaction> txns) {
+        BigDecimal totalRevenue = BigDecimal.ZERO;
+        BigDecimal totalCost = BigDecimal.ZERO;
+        long totalUnits = 0L;
+        Set<String> orders = new LinkedHashSet<>();
+        Set<String> customers = new LinkedHashSet<>();
+
+        for (SalesTransaction t : txns) {
+            BigDecimal qty = BigDecimal.valueOf(t.getQuantity() != null ? t.getQuantity() : 0);
+            BigDecimal price = t.getUnitPrice() != null ? t.getUnitPrice() : BigDecimal.ZERO;
+            BigDecimal cost = t.getUnitCost() != null ? t.getUnitCost() : BigDecimal.ZERO;
+            totalRevenue = totalRevenue.add(qty.multiply(price));
+            totalCost = totalCost.add(qty.multiply(cost));
+            totalUnits += (t.getQuantity() != null ? t.getQuantity() : 0);
+            if (t.getExternalOrderId() != null) {
+                orders.add(t.getExternalOrderId());
+            }
+            if (t.getCustomer() != null && t.getCustomer().getId() != null) {
+                customers.add("ID:" + t.getCustomer().getId());
+            } else if (t.getCustomerName() != null && !t.getCustomerName().isBlank()) {
+                customers.add("NAME:" + t.getCustomerName().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+
+        BigDecimal totalProfit = totalRevenue.subtract(totalCost);
+        BigDecimal profitMargin = totalRevenue.compareTo(BigDecimal.ZERO) > 0
+                ? totalProfit.multiply(BigDecimal.valueOf(100)).divide(totalRevenue, 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+
+        return new DashboardSummaryDTO(
+                totalRevenue,
+                totalCost,
+                totalProfit,
+                profitMargin,
+                (long) orders.size(),
+                totalUnits,
+                (long) customers.size()
+        );
+    }
+
+    private List<ProductPerformanceDTO> aggregateProducts(List<SalesTransaction> txns) {
+        record ProdAcc(Long id, String name, String category, long units, BigDecimal rev, BigDecimal cost) {}
+        Map<String, ProdAcc> map = new LinkedHashMap<>();
+        for (SalesTransaction t : txns) {
+            Long pId = t.getProduct() != null ? t.getProduct().getId() : null;
+            String pName = t.getProduct() != null && t.getProduct().getName() != null
+                    ? t.getProduct().getName()
+                    : nonBlank(t.getProductName(), "Unassigned Product");
+            String pCat = t.getProduct() != null && t.getProduct().getCategory() != null && !t.getProduct().getCategory().isBlank()
+                    ? t.getProduct().getCategory()
+                    : "General";
+            String key = pName.toLowerCase(Locale.ROOT) + "|" + pCat.toLowerCase(Locale.ROOT);
+            long qty = t.getQuantity() != null ? t.getQuantity() : 0;
+            BigDecimal rev = BigDecimal.valueOf(qty).multiply(t.getUnitPrice() != null ? t.getUnitPrice() : BigDecimal.ZERO);
+            BigDecimal cost = BigDecimal.valueOf(qty).multiply(t.getUnitCost() != null ? t.getUnitCost() : BigDecimal.ZERO);
+            ProdAcc prev = map.get(key);
+            if (prev == null) {
+                map.put(key, new ProdAcc(pId, pName, pCat, qty, rev, cost));
+            } else {
+                map.put(key, new ProdAcc(prev.id != null ? prev.id : pId, pName, pCat,
+                        prev.units + qty, prev.rev.add(rev), prev.cost.add(cost)));
+            }
+        }
+        return map.values().stream()
+                .map(a -> new ProductPerformanceDTO(a.id, a.name, a.category, a.units, a.rev, a.cost, a.rev.subtract(a.cost)))
+                .sorted((a, b) -> b.getTotalRevenue().compareTo(a.getTotalRevenue()))
+                .toList();
+    }
+
+    private List<RegionPerformanceDTO> aggregateRegions(List<SalesTransaction> txns) {
+        record RegAcc(String region, Set<String> orders, long units, BigDecimal rev, BigDecimal cost) {}
+        Map<String, RegAcc> map = new LinkedHashMap<>();
+        for (SalesTransaction t : txns) {
+            String reg = nonBlank(t.getRegion(), "General").trim();
+            long qty = t.getQuantity() != null ? t.getQuantity() : 0;
+            BigDecimal rev = BigDecimal.valueOf(qty).multiply(t.getUnitPrice() != null ? t.getUnitPrice() : BigDecimal.ZERO);
+            BigDecimal cost = BigDecimal.valueOf(qty).multiply(t.getUnitCost() != null ? t.getUnitCost() : BigDecimal.ZERO);
+            RegAcc prev = map.computeIfAbsent(reg, k -> new RegAcc(k, new LinkedHashSet<>(), 0L, BigDecimal.ZERO, BigDecimal.ZERO));
+            if (t.getExternalOrderId() != null) {
+                prev.orders.add(t.getExternalOrderId());
+            }
+            map.put(reg, new RegAcc(reg, prev.orders, prev.units + qty, prev.rev.add(rev), prev.cost.add(cost)));
+        }
+        return map.values().stream()
+                .map(a -> new RegionPerformanceDTO(a.region, (long) a.orders.size(), a.units, a.rev, a.cost, a.rev.subtract(a.cost)))
+                .sorted((a, b) -> b.getTotalRevenue().compareTo(a.getTotalRevenue()))
+                .toList();
+    }
+
+    private List<CustomerPerformanceDTO> aggregateCustomers(List<SalesTransaction> txns) {
+        record CustAcc(Long id, String name, String email, Set<String> orders, long units, BigDecimal spent) {}
+        Map<String, CustAcc> map = new LinkedHashMap<>();
+        for (SalesTransaction t : txns) {
+            Long cId = t.getCustomer() != null ? t.getCustomer().getId() : null;
+            String cName = t.getCustomer() != null && t.getCustomer().getName() != null
+                    ? t.getCustomer().getName()
+                    : nonBlank(t.getCustomerName(), "Walk-in Customer");
+            String cEmail = t.getCustomer() != null && t.getCustomer().getEmail() != null ? t.getCustomer().getEmail() : "";
+            String key = cName.toLowerCase(Locale.ROOT) + "|" + cEmail.toLowerCase(Locale.ROOT);
+            long qty = t.getQuantity() != null ? t.getQuantity() : 0;
+            BigDecimal rev = BigDecimal.valueOf(qty).multiply(t.getUnitPrice() != null ? t.getUnitPrice() : BigDecimal.ZERO);
+            CustAcc prev = map.computeIfAbsent(key, k -> new CustAcc(cId, cName, cEmail, new LinkedHashSet<>(), 0L, BigDecimal.ZERO));
+            if (t.getExternalOrderId() != null) {
+                prev.orders.add(t.getExternalOrderId());
+            }
+            map.put(key, new CustAcc(prev.id != null ? prev.id : cId, cName, cEmail, prev.orders, prev.units + qty, prev.spent.add(rev)));
+        }
+        return map.values().stream()
+                .map(a -> new CustomerPerformanceDTO(a.id, a.name, a.email, (long) a.orders.size(), a.units, a.spent))
+                .sorted((a, b) -> b.getTotalRevenue().compareTo(a.getTotalRevenue()))
+                .toList();
     }
 
     private String normalizeReportType(String reportType) {

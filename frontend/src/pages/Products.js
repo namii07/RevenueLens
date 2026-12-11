@@ -24,6 +24,7 @@ const emptyForm = {
   category: "",
   price: "",
   stock: "",
+  description: "",
 };
 
 const PAGE_SIZE = 10;
@@ -144,6 +145,7 @@ function Products() {
       category: product.category || "",
       price: String(product.price ?? product.costPrice ?? ""),
       stock: String(product.stock ?? 0),
+      description: product.description || "",
     });
     setIsModalOpen(true);
   };
@@ -172,6 +174,7 @@ function Products() {
       category: formData.category,
       costPrice: price,
       stock,
+      description: (formData.description || "").trim(),
     };
 
     setSaving(true);
@@ -504,6 +507,19 @@ function Products() {
                 required
               />
             </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Description</label>
+            <textarea
+              className="form-textarea"
+              name="description"
+              value={formData.description}
+              onChange={handleChange}
+              placeholder="Optional product description"
+              maxLength={1000}
+              rows="2"
+            />
           </div>
 
           <Button type="submit" loading={saving}>

@@ -264,6 +264,7 @@ function Businesses() {
               value={formData.name}
               onChange={handleChange}
               placeholder="Enter business name"
+              maxLength={255}
               required
             />
           </div>
@@ -296,18 +297,20 @@ function Businesses() {
               value={formData.location}
               onChange={handleChange}
               placeholder="City, State"
+              maxLength={255}
               required
             />
           </div>
 
           <div className="form-group">
-            <label className="form-label">Description</label>
+            <label className="form-label">Description ({(formData.description || "").length}/1000)</label>
             <textarea
               className="form-textarea"
               name="description"
               value={formData.description}
               onChange={handleChange}
               placeholder="Describe your business"
+              maxLength={1000}
               rows="3"
             />
           </div>

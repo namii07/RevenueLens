@@ -80,6 +80,39 @@ public class GlobalExceptionHandler {
             DataIntegrityViolationException exception,
             HttpServletRequest request) {
 
+        Throwable root = exception.getMostSpecificCause();
+        String raw = root != null && root.getMessage() != null
+                ? root.getMessage()
+                : (exception.getMessage() != null ? exception.getMessage() : "");
+        String lower = raw.toLowerCase();
+
+        logger.warn("Data integrity violation on {}: {}", request.getRequestURI(), raw);
+
+        if (lower.contains("data too long") || lower.contains("data truncation")) {
+            return createErrorResponse(
+                    HttpStatus.BAD_REQUEST,
+                    "One or more fields exceed the maximum allowed length.",
+                    request);
+        }
+        if (lower.contains("cannot be null")) {
+            return createErrorResponse(
+                    HttpStatus.BAD_REQUEST,
+                    "A required field was missing or invalid.",
+                    request);
+        }
+        if (lower.contains("duplicate entry")) {
+            return createErrorResponse(
+                    HttpStatus.CONFLICT,
+                    "A record with the same unique identifier already exists in this workspace.",
+                    request);
+        }
+        if (lower.contains("foreign key") || lower.contains("cannot delete or update")) {
+            return createErrorResponse(
+                    HttpStatus.CONFLICT,
+                    "This record is referenced by existing data and cannot be modified or removed.",
+                    request);
+        }
+
         return createErrorResponse(
                 HttpStatus.CONFLICT,
                 "Operation conflicts with existing records or references.",
