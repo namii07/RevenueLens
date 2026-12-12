@@ -41,6 +41,39 @@ def _http_get_internal(
         return {"error": f"Unable to reach Spring Boot analytics service: {exc}"}
 
 
+def _http_post_internal(
+    *,
+    backend_url: str,
+    service_token: str,
+    user_id: str,
+    business_id: str,
+    path: str,
+    body: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    if not service_token:
+        return {"error": "Internal service token is not configured."}
+
+    url = f"{backend_url.rstrip('/')}{path}"
+    headers = {
+        "X-Revenuelens-Service-Token": service_token,
+        "X-Revenuelens-User-Id": str(user_id).strip(),
+        "X-Revenuelens-Business-Id": str(business_id).strip(),
+    }
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            resp = client.post(url, headers=headers, json=body or {})
+        if resp.status_code >= 400:
+            try:
+                err_body = resp.json()
+                msg = err_body.get("message") or err_body.get("detail") or resp.text
+            except Exception:
+                msg = resp.text
+            return {"error": f"Action API error ({resp.status_code}): {msg}"}
+        return resp.json()
+    except Exception as exc:
+        return {"error": f"Unable to reach Spring Boot action service: {exc}"}
+
+
 def _compute_linear_forecast(months: list[dict[str, Any]]) -> dict[str, Any]:
     if len(months) < 3:
         return {
@@ -370,6 +403,12 @@ def create_agent_toolsets(
         )
         return json.dumps(report, default=str)
 
+    @tool
+    def get_business_pulse_insights() -> str:
+        """Fetch verified Business Pulse insights including MoM revenue shifts, statistical order outliers, declining products, low stock, and 45+ day customer inactivity."""
+        data = call_backend("/api/internal/ai/business-pulse")
+        return json.dumps(data, default=str)
+
     return {
         "revenue_analyst": [
             get_revenue_summary,
@@ -395,5 +434,66 @@ def create_agent_toolsets(
         "strategy_advisor": [
             forecast_revenue_from_history,
             detect_business_anomalies,
+            get_business_pulse_insights,
         ],
     }
+
+
+def create_copilot_action_tools(
+    *,
+    user_id: str,
+    business_id: str,
+    business_name: str,
+    backend_url: str,
+    service_token: str,
+    post_fetcher: Optional[Callable[..., dict[str, Any]]] = None,
+) -> list[Any]:
+    """Create strictly authenticated read/export action tools for the Copilot Action Agent."""
+    poster = post_fetcher or _http_post_internal
+
+    @tool
+    def prepare_downloadable_report(
+        report_type: str = "revenue-summary",
+        format: str = "pdf",
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        category: Optional[str] = None,
+        product: Optional[str] = None,
+        region: Optional[str] = None,
+    ) -> str:
+        """Validate and prepare a real downloadable RevenueLens report (report_type: revenue-summary | product-performance | customer-performance | regional-performance | full-transactions; format: pdf | excel | csv)."""
+        allowed_types = {
+            "revenue-summary",
+            "product-performance",
+            "customer-performance",
+            "regional-performance",
+            "full-transactions",
+        }
+        allowed_formats = {"pdf", "excel", "csv"}
+        clean_type = (report_type or "revenue-summary").strip().lower()
+        clean_format = (format or "pdf").strip().lower()
+        if clean_type not in allowed_types:
+            clean_type = "revenue-summary"
+        if clean_format not in allowed_formats:
+            clean_format = "pdf"
+
+        payload = {
+            "reportType": clean_type,
+            "format": clean_format,
+            "startDate": start_date,
+            "endDate": end_date,
+            "category": category,
+            "product": product,
+            "region": region,
+        }
+        data = poster(
+            backend_url=backend_url,
+            service_token=service_token,
+            user_id=user_id,
+            business_id=business_id,
+            path="/api/internal/ai/prepare-report",
+            body=payload,
+        )
+        return json.dumps(data, default=str)
+
+    return [prepare_downloadable_report]

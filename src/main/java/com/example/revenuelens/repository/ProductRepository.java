@@ -20,6 +20,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Optional<Product> findByBusinessIdAndSku(
             Long businessId, String sku);
 
+    Optional<Product> findByBusinessIdAndSkuIgnoreCase(
+            Long businessId, String sku);
+
     List<Product> findByBusinessIdAndNameIgnoreCase(
             Long businessId, String name);
 

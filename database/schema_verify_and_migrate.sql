@@ -43,11 +43,45 @@ CALL revenuelens_add_column_if_missing('businesses', 'description', 'VARCHAR(100
 -- Non-destructively widen businesses.description to 1000 characters if smaller
 ALTER TABLE `businesses` MODIFY COLUMN `description` VARCHAR(1000) NULL;
 
+-- RevenueLens Copilot conversation & message tables (Phase 1)
+CREATE TABLE IF NOT EXISTS `copilot_conversations` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `title` VARCHAR(150) NOT NULL DEFAULT 'New Conversation',
+    `active_business_id` BIGINT NULL,
+    `current_page` VARCHAR(120) NULL,
+    `last_route` VARCHAR(50) NULL DEFAULT 'GENERAL_CHAT',
+    `created_at` DATETIME(6) NOT NULL,
+    `updated_at` DATETIME(6) NOT NULL,
+    `user_id` BIGINT NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_copilot_conv_user_updated` (`user_id`, `updated_at`),
+    CONSTRAINT `fk_copilot_conv_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS `copilot_messages` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `role` VARCHAR(20) NOT NULL,
+    `content` LONGTEXT NOT NULL,
+    `intent_route` VARCHAR(50) NULL DEFAULT 'GENERAL_CHAT',
+    `page_context` VARCHAR(120) NULL,
+    `business_id_context` BIGINT NULL,
+    `created_at` DATETIME(6) NOT NULL,
+    `conversation_id` BIGINT NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_copilot_msg_conv_created` (`conversation_id`, `created_at`),
+    CONSTRAINT `fk_copilot_msg_conv` FOREIGN KEY (`conversation_id`) REFERENCES `copilot_conversations` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CALL revenuelens_add_column_if_missing('copilot_messages', 'sources_json', 'LONGTEXT NULL');
+CALL revenuelens_add_column_if_missing('copilot_messages', 'trace_json', 'LONGTEXT NULL');
+CALL revenuelens_add_column_if_missing('copilot_messages', 'visuals_json', 'LONGTEXT NULL');
+CALL revenuelens_add_column_if_missing('copilot_messages', 'data_badges_json', 'VARCHAR(500) NULL');
+
 DROP PROCEDURE IF EXISTS revenuelens_add_column_if_missing;
 
 -- Verify resulting columns
 SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT
 FROM information_schema.COLUMNS
 WHERE TABLE_SCHEMA = DATABASE()
-  AND TABLE_NAME IN ('users', 'businesses', 'products', 'customers', 'sales_transactions', 'data_imports')
+  AND TABLE_NAME IN ('users', 'businesses', 'products', 'customers', 'sales_transactions', 'data_imports', 'copilot_conversations', 'copilot_messages')
 ORDER BY TABLE_NAME, ORDINAL_POSITION;

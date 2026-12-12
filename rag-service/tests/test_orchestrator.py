@@ -309,7 +309,9 @@ class TestFastApiChatFeatureFlagIntegration(unittest.TestCase):
     def test_default_chat_preserves_existing_rag_route(self):
         fake_collection = SimpleNamespace(get=lambda **kwargs: {"ids": []})
         fake_vs = SimpleNamespace(_collection=fake_collection)
-        with patch.object(rag_main, "get_vectorstore", return_value=fake_vs):
+        with patch.object(rag_main, "ENABLE_MULTI_AGENT_ORCHESTRATOR", False), patch.object(
+            rag_main, "get_vectorstore", return_value=fake_vs
+        ):
             resp = self.client.post(
                 "/chat",
                 json={

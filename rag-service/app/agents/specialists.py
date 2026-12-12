@@ -2,7 +2,7 @@ import json
 import logging
 import time
 import uuid
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
@@ -117,6 +117,7 @@ def run_tool_calling_agent(
     business_name: str,
     user_prompt: str,
     max_iterations: int = 4,
+    system_prompt_override: Optional[str] = None,
 ) -> dict[str, Any]:
     """Execute one logical agent with genuine Gemini `.bind_tools(...)` multi-step tool loop."""
     started = time.perf_counter()
@@ -128,7 +129,7 @@ def run_tool_calling_agent(
     llm = llm_factory()
     bound_llm = llm.bind_tools(tools) if tools else llm
     messages: list[Any] = [
-        SystemMessage(content=SPECIALIST_PROMPTS[agent_key]),
+        SystemMessage(content=system_prompt_override or SPECIALIST_PROMPTS[agent_key]),
         HumanMessage(content=user_prompt),
     ]
 

@@ -19,9 +19,11 @@ from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from . import rag_store
+from .copilot_agent import execute_copilot_turn
 from .gemini_client import GeminiRestChatModel
 from .tools import create_agent_toolsets
 
@@ -80,6 +82,22 @@ class ChatRequest(BaseModel):
     conversation_id: Optional[str] = None
     history: list[dict] = Field(default_factory=list, max_length=20)
     use_orchestrator: Optional[bool] = None
+
+
+class CopilotContext(BaseModel):
+    current_page: Optional[str] = None
+    business_id: Optional[str] = None
+    business_name: Optional[str] = None
+
+
+class CopilotChatRequest(BaseModel):
+    user_id: str = Field(min_length=1)
+    business_id: Optional[str] = None
+    conversation_id: Optional[str] = None
+    question: str = Field(min_length=1, max_length=6000)
+    history: list[dict] = Field(default_factory=list, max_length=24)
+    route: str = Field(default="GENERAL_CHAT", max_length=40)
+    context: Optional[CopilotContext] = None
 
 
 def utc_now() -> str:
@@ -755,3 +773,69 @@ def chat_history(
         message["sources"] = json.loads(message["sources"])
         messages.append(message)
     return {"conversationId": conversation_id, "messages": messages}
+
+
+@app.post("/copilot/chat")
+def copilot_chat(
+    request: CopilotChatRequest,
+    x_revenuelens_service_token: Optional[str] = Header(default=None, alias="X-Revenuelens-Service-Token"),
+    x_revenuelens_user_id: Optional[str] = Header(default=None, alias="X-Revenuelens-User-Id"),
+    x_revenuelens_business_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Business-Id"),
+    x_revenuelens_request_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Request-Id"),
+):
+    started = time.perf_counter()
+    request_id = (x_revenuelens_request_id or "").strip() or str(uuid.uuid4())
+    verify_internal_token(x_revenuelens_service_token)
+
+    user_id = str(request.user_id).strip()
+    if not user_id:
+        raise HTTPException(status_code=400, detail="User scope is required")
+    if x_revenuelens_user_id and str(x_revenuelens_user_id).strip() != user_id:
+        raise HTTPException(status_code=403, detail="User scope mismatch")
+
+    body_business_id = str(request.business_id).strip() if request.business_id else ""
+    header_business_id = str(x_revenuelens_business_id).strip() if x_revenuelens_business_id else ""
+    if header_business_id and body_business_id != header_business_id:
+        raise HTTPException(status_code=403, detail="Business scope mismatch")
+
+    question = (request.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    effective_history = sanitize_history_items(request.history, limit=12, max_chars=2500)
+    current_page = request.context.current_page.strip() if request.context and request.context.current_page else None
+    business_name = request.context.business_name.strip() if request.context and request.context.business_name else None
+
+    try:
+        result = execute_copilot_turn(
+            question=question,
+            user_id=user_id,
+            business_id=body_business_id or None,
+            business_name=business_name,
+            conversation_id=request.conversation_id,
+            history=effective_history,
+            route_hint=request.route,
+            current_page=current_page,
+            request_id=request_id,
+            backend_url=SPRING_BACKEND_URL,
+            service_token=SERVICE_TOKEN,
+            llm_factory=lambda: build_gemini_llm(temperature=0.35),
+        )
+        if not (result.get("answer") or "").strip():
+            raise HTTPException(status_code=502, detail="Gemini returned an empty response")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        safe_err = redact_secrets(str(exc))
+        logger.warning(
+            "copilot_chat_failed request_id=%s user_id=%s business_id=%s err=%s",
+            request_id, user_id, body_business_id or "none", safe_err,
+        )
+        raise HTTPException(status_code=502, detail=f"Copilot answer generation failed: {safe_err}")
+
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    logger.info(
+        "copilot_chat_completed request_id=%s user_id=%s business_id=%s route=%s status=%s duration_ms=%s",
+        request_id, user_id, body_business_id or "none", result.get("route"), result.get("executionStatus"), duration_ms,
+    )
+    return result

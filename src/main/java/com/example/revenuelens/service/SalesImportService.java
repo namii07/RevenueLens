@@ -214,7 +214,9 @@ public class SalesImportService {
                 if (sku == null || sku.isBlank()) throw new InvalidRequestException("SKU is required");
 
                 String normalizedSku = sku.trim().toUpperCase(Locale.ROOT);
-                if (!seenSkus.add(normalizedSku) || productRepository.findByBusinessIdAndSku(business.getId(), sku.trim()).isPresent()) {
+                if (!seenSkus.add(normalizedSku)
+                        || productRepository.findByBusinessIdAndSkuIgnoreCase(business.getId(), sku.trim()).isPresent()
+                        || productRepository.findByBusinessIdAndSku(business.getId(), sku.trim()).isPresent()) {
                     throw new InvalidRequestException("Duplicate product SKU: " + sku.trim());
                 }
 
@@ -285,6 +287,7 @@ public class SalesImportService {
                     throw new InvalidRequestException("Duplicate customer email: " + emailValue.trim());
                 }
                 if (!seenExternalIds.add(cleanExternalId.toLowerCase(Locale.ROOT))
+                        || customerRepository.findByBusinessIdAndExternalCustomerIdIgnoreCase(business.getId(), cleanExternalId).isPresent()
                         || customerRepository.findByBusinessIdAndExternalCustomerId(business.getId(), cleanExternalId).isPresent()) {
                     throw new InvalidRequestException("Duplicate external customer ID: " + cleanExternalId);
                 }
@@ -379,9 +382,11 @@ public class SalesImportService {
         String productSku = row.get("productsku");
         String productName = row.get("productname");
         if (productSku != null && !productSku.isBlank()) {
+            String cleanSku = productSku.trim();
             Product product = productRepository
-                    .findByBusinessIdAndSku(business.getId(), productSku.trim())
-                    .orElseThrow(() -> new InvalidRequestException("Product not found with SKU: " + productSku.trim()));
+                    .findByBusinessIdAndSkuIgnoreCase(business.getId(), cleanSku)
+                    .or(() -> productRepository.findByBusinessIdAndSku(business.getId(), cleanSku))
+                    .orElseThrow(() -> new InvalidRequestException("Product not found with SKU: " + cleanSku));
             transaction.setProduct(product);
             transaction.setProductName(product.getName());
         } else if (productName != null && !productName.isBlank()) {
@@ -393,9 +398,11 @@ public class SalesImportService {
         String customerId = row.get("customerid");
         String customerName = row.get("customername");
         if (customerId != null && !customerId.isBlank()) {
+            String cleanCustId = customerId.trim();
             Customer customer = customerRepository
-                    .findByBusinessIdAndExternalCustomerId(business.getId(), customerId.trim())
-                    .orElseThrow(() -> new InvalidRequestException("Customer not found with ID: " + customerId.trim()));
+                    .findByBusinessIdAndExternalCustomerIdIgnoreCase(business.getId(), cleanCustId)
+                    .or(() -> customerRepository.findByBusinessIdAndExternalCustomerId(business.getId(), cleanCustId))
+                    .orElseThrow(() -> new InvalidRequestException("Customer not found with ID: " + cleanCustId));
             transaction.setCustomer(customer);
             transaction.setCustomerName(customer.getName());
         } else if (customerName != null && !customerName.isBlank()) {

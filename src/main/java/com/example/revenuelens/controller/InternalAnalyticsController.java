@@ -1,5 +1,6 @@
 package com.example.revenuelens.controller;
 
+import com.example.revenuelens.dto.CopilotDTOs.BusinessPulseResponseDTO;
 import com.example.revenuelens.dto.CustomerPerformanceDTO;
 import com.example.revenuelens.dto.DashboardSummaryDTO;
 import com.example.revenuelens.dto.ProductPerformanceDTO;
@@ -14,7 +15,10 @@ import com.example.revenuelens.repository.BusinessRepository;
 import com.example.revenuelens.repository.CustomerRepository;
 import com.example.revenuelens.repository.ProductRepository;
 import com.example.revenuelens.repository.SalesTransactionRepository;
+import com.example.revenuelens.service.BusinessPulseService;
+import com.example.revenuelens.service.ReportService;
 import com.example.revenuelens.service.SalesAnalyticsService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -37,7 +41,29 @@ public class InternalAnalyticsController {
     private final ProductRepository productRepository;
     private final CustomerRepository customerRepository;
     private final SalesTransactionRepository transactionRepository;
+    private final BusinessPulseService businessPulseService;
+    private final ReportService reportService;
     private final String serviceToken;
+
+    @Autowired
+    public InternalAnalyticsController(
+            BusinessRepository businessRepository,
+            SalesAnalyticsService analyticsService,
+            ProductRepository productRepository,
+            CustomerRepository customerRepository,
+            SalesTransactionRepository transactionRepository,
+            BusinessPulseService businessPulseService,
+            ReportService reportService,
+            @Value("${rag.service.token:}") String serviceToken) {
+        this.businessRepository = businessRepository;
+        this.analyticsService = analyticsService;
+        this.productRepository = productRepository;
+        this.customerRepository = customerRepository;
+        this.transactionRepository = transactionRepository;
+        this.businessPulseService = businessPulseService;
+        this.reportService = reportService;
+        this.serviceToken = serviceToken != null ? serviceToken : "";
+    }
 
     public InternalAnalyticsController(
             BusinessRepository businessRepository,
@@ -45,13 +71,9 @@ public class InternalAnalyticsController {
             ProductRepository productRepository,
             CustomerRepository customerRepository,
             SalesTransactionRepository transactionRepository,
-            @Value("${rag.service.token:}") String serviceToken) {
-        this.businessRepository = businessRepository;
-        this.analyticsService = analyticsService;
-        this.productRepository = productRepository;
-        this.customerRepository = customerRepository;
-        this.transactionRepository = transactionRepository;
-        this.serviceToken = serviceToken != null ? serviceToken : "";
+            String serviceToken) {
+        this(businessRepository, analyticsService, productRepository, customerRepository,
+                transactionRepository, null, null, serviceToken);
     }
 
     private record VerifiedScope(Business business, String ownerEmail) {}
@@ -488,5 +510,90 @@ public class InternalAnalyticsController {
                 "regions", regions,
                 "regionalTrends", trends
         );
+    }
+
+    @GetMapping("/business-pulse")
+    public Map<String, Object> getBusinessPulseAndAnomalies(
+            @RequestHeader(value = "X-Revenuelens-Service-Token", required = false) String token,
+            @RequestHeader(value = "X-Revenuelens-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-Revenuelens-Business-Id", required = false) String businessId,
+            @RequestParam(required = false) String currentPage) {
+
+        VerifiedScope scope = verifyAndResolveScope(token, userId, businessId);
+        BusinessPulseResponseDTO pulse = businessPulseService.computePulseForBusiness(scope.business(), currentPage);
+
+        return Map.of(
+                "businessId", scope.business().getId(),
+                "businessName", scope.business().getName(),
+                "sufficientData", pulse.sufficientData(),
+                "statusMessage", pulse.statusMessage(),
+                "insights", pulse.insights()
+        );
+    }
+
+    @PostMapping("/prepare-report")
+    public Map<String, Object> prepareAuthorizedReport(
+            @RequestHeader(value = "X-Revenuelens-Service-Token", required = false) String token,
+            @RequestHeader(value = "X-Revenuelens-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-Revenuelens-Business-Id", required = false) String businessId,
+            @RequestBody(required = false) Map<String, Object> body) {
+
+        VerifiedScope scope = verifyAndResolveScope(token, userId, businessId);
+        String reportType = body != null && body.get("reportType") != null
+                ? String.valueOf(body.get("reportType")) : "revenue-summary";
+        String format = body != null && body.get("format") != null
+                ? String.valueOf(body.get("format")) : "pdf";
+        LocalDate startDate = parseOptionalDate(body != null ? body.get("startDate") : null);
+        LocalDate endDate = parseOptionalDate(body != null ? body.get("endDate") : null);
+        String category = body != null && body.get("category") != null ? String.valueOf(body.get("category")) : null;
+        String product = body != null && body.get("product") != null ? String.valueOf(body.get("product")) : null;
+        String region = body != null && body.get("region") != null ? String.valueOf(body.get("region")) : null;
+
+        ReportService.GeneratedReport generated = reportService.generateReport(
+                scope.business().getId(),
+                reportType,
+                format,
+                startDate,
+                endDate,
+                category,
+                product,
+                region,
+                scope.ownerEmail()
+        );
+
+        Map<String, Object> queryParams = new LinkedHashMap<>();
+        queryParams.put("businessId", scope.business().getId());
+        queryParams.put("reportType", reportType);
+        queryParams.put("format", format);
+        if (startDate != null) queryParams.put("startDate", startDate.toString());
+        if (endDate != null) queryParams.put("endDate", endDate.toString());
+        if (category != null && !category.isBlank()) queryParams.put("category", category);
+        if (product != null && !product.isBlank()) queryParams.put("product", product);
+        if (region != null && !region.isBlank()) queryParams.put("region", region);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("ready", true);
+        result.put("requiresConfirmation", false);
+        result.put("businessId", scope.business().getId());
+        result.put("businessName", scope.business().getName());
+        result.put("reportType", reportType);
+        result.put("format", format.toLowerCase(Locale.ROOT));
+        result.put("fileName", generated.fileName());
+        result.put("contentType", generated.contentType());
+        result.put("sizeBytes", generated.bytes().length);
+        result.put("downloadEndpoint", "/api/reports/export");
+        result.put("queryParams", queryParams);
+        return result;
+    }
+
+    private LocalDate parseOptionalDate(Object raw) {
+        if (raw == null) return null;
+        String text = String.valueOf(raw).trim();
+        if (text.isEmpty() || "null".equalsIgnoreCase(text)) return null;
+        try {
+            return LocalDate.parse(text);
+        } catch (Exception ex) {
+            throw new InvalidRequestException("Invalid ISO date parameter: " + text);
+        }
     }
 }
