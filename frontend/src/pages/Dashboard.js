@@ -6,7 +6,8 @@ import {
   ShoppingCart,
   Users,
   ArrowUpRight,
-  CalendarDays,
+  ArrowDownRight,
+  Building2,
   Package,
   ChevronRight,
   AlertCircle,
@@ -29,7 +30,6 @@ import {
   Legend,
 } from "recharts";
 
-import PageHeader from "../components/layout/PageHeader";
 import "./Dashboard.css";
 import analyticsService from "../services/analyticsService";
 import transactionService from "../services/transactionService";
@@ -187,6 +187,7 @@ function Dashboard() {
       value: formatCurrency(Number(summary?.totalRevenue || 0)),
       change: `${dateRange}`,
       positive: true,
+      accent: "revenue",
       icon: Wallet,
     },
     {
@@ -194,6 +195,7 @@ function Dashboard() {
       value: formatCurrency(Number(summary?.totalProfit || 0)),
       change: `${Number(summary?.profitMargin || 0).toFixed(2)}% margin`,
       positive: Number(summary?.totalProfit || 0) >= 0,
+      accent: Number(summary?.totalProfit || 0) >= 0 ? "profit" : "negative",
       icon: TrendingUp,
     },
     {
@@ -201,13 +203,15 @@ function Dashboard() {
       value: formatCurrency(Number(summary?.averageOrderValue || 0)),
       change: `${Number(summary?.totalOrders || 0).toLocaleString("en-IN")} orders`,
       positive: true,
+      accent: "aov",
       icon: Receipt,
     },
     {
       title: "Total Orders",
       value: Number(summary?.totalOrders || 0).toLocaleString("en-IN"),
-      change: `${Number(summary?.totalUnitsSold || 0)} units sold`,
+      change: `${Number(summary?.totalUnitsSold || 0).toLocaleString("en-IN")} units sold`,
       positive: true,
+      accent: "orders",
       icon: ShoppingCart,
     },
     {
@@ -215,6 +219,7 @@ function Dashboard() {
       value: Number(summary?.totalCustomers || 0).toLocaleString("en-IN"),
       change: "Transacting customers",
       positive: true,
+      accent: "customers",
       icon: Users,
     },
     {
@@ -222,6 +227,7 @@ function Dashboard() {
       value: Number(summary?.totalProducts || 0).toLocaleString("en-IN"),
       change: "Catalog SKUs",
       positive: true,
+      accent: "products",
       icon: Boxes,
     },
   ];
@@ -231,18 +237,60 @@ function Dashboard() {
     name === "Profit" ? "Profit" : "Revenue",
   ];
 
+  const renderOverviewHeader = () => (
+    <header className="dashboard-hero-header">
+      <div className="dashboard-hero-title-group">
+        <div className="dashboard-workspace-pill">
+          <Building2 size={13} />
+          <span>{activeBusiness ? activeBusiness.name : "No workspace selected"}</span>
+          {activeBusiness?.industry && (
+            <span className="dashboard-workspace-industry">{activeBusiness.industry}</span>
+          )}
+        </div>
+        <h1>Business Overview</h1>
+        <p>
+          {activeBusiness
+            ? "Live revenue, profitability, customer reach and order activity."
+            : "Create or select a business workspace to view live revenue and analytics."}
+        </p>
+      </div>
+
+      <div
+        className="dashboard-segmented-filter"
+        role="group"
+        aria-label="Select date range"
+      >
+        {dateRangeOptions.map((range) => {
+          const isActive = dateRange === range;
+          return (
+            <button
+              key={range}
+              type="button"
+              aria-pressed={isActive}
+              className={`dashboard-segment-btn ${isActive ? "active" : ""}`}
+              onClick={() => setDateRange(range)}
+            >
+              {range}
+            </button>
+          );
+        })}
+      </div>
+    </header>
+  );
+
   if (isLoading) {
     return (
       <div className="dashboard-page">
-        <PageHeader
-          title="Business Overview"
-          description="Monitor your revenue, sales and business performance at a glance."
-        />
+        {renderOverviewHeader()}
         <div className="dashboard-loading" role="status" aria-label="Loading dashboard">
-          <div className="dashboard-loading-grid">
-            {[1, 2, 3, 4].map((item) => (
+          <div className="dashboard-stats-grid">
+            {[1, 2, 3, 4, 5, 6].map((item) => (
               <div key={item} className="dashboard-loading-card" />
             ))}
+          </div>
+          <div className="dashboard-overview-grid">
+            <div className="dashboard-loading-panel" />
+            <div className="dashboard-loading-panel" />
           </div>
         </div>
       </div>
@@ -251,30 +299,7 @@ function Dashboard() {
 
   return (
     <div className="dashboard-page">
-      <PageHeader
-        title="Business Overview"
-        description={
-          activeBusiness
-            ? `Monitoring live revenue, sales and performance for ${activeBusiness.name}.`
-            : "Create or select a business workspace to view live revenue and analytics."
-        }
-        action={
-          <label className="dashboard-date-filter">
-            <CalendarDays size={16} />
-            <select
-              value={dateRange}
-              onChange={(event) => setDateRange(event.target.value)}
-              aria-label="Select date range"
-            >
-              {dateRangeOptions.map((range) => (
-                <option key={range} value={range}>
-                  {range}
-                </option>
-              ))}
-            </select>
-          </label>
-        }
-      />
+      {renderOverviewHeader()}
 
       {dashboardError && (
         <div className="ai-error-banner" role="alert">
@@ -288,24 +313,33 @@ function Dashboard() {
           const Icon = stat.icon;
 
           return (
-            <article className="dashboard-stat-card" key={stat.title}>
+            <article
+              className={`dashboard-stat-card stat-accent-${stat.accent}`}
+              key={stat.title}
+            >
               <div className="stat-card-top">
                 <span className="stat-card-title">{stat.title}</span>
 
-                <div className="stat-card-icon">
-                  <Icon size={19} />
+                <div className={`stat-card-icon stat-icon-${stat.accent}`}>
+                  <Icon size={18} strokeWidth={2} />
                 </div>
               </div>
 
               <h3 className="stat-card-value">{stat.value}</h3>
 
-              <div
-                className={`stat-card-change ${
-                  stat.positive ? "positive" : "negative"
-                }`}
-              >
-                <ArrowUpRight size={15} />
-                <span>{stat.change}</span>
+              <div className="stat-card-footer">
+                <span
+                  className={`stat-card-change ${
+                    stat.positive ? "positive" : "negative"
+                  }`}
+                >
+                  {stat.positive ? (
+                    <ArrowUpRight size={14} />
+                  ) : (
+                    <ArrowDownRight size={14} />
+                  )}
+                  <span>{stat.change}</span>
+                </span>
               </div>
             </article>
           );
@@ -576,40 +610,42 @@ function Dashboard() {
         {recentTransactions.length === 0 ? (
           <div className="dashboard-empty">No recent transactions found.</div>
         ) : (
-          <div className="dashboard-table-wrapper">
-            <table className="dashboard-table">
-              <thead>
-                <tr>
-                  <th>Transaction ID</th>
-                  <th>Customer</th>
-                  <th>Date</th>
-                  <th>Product</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {recentTransactions.map((transaction) => (
-                  <tr key={transaction.id}>
-                    <td className="transaction-id">{transaction.id}</td>
-                    <td>{transaction.customer}</td>
-                    <td>{transaction.date}</td>
-                    <td>{transaction.product}</td>
-                    <td className="transaction-amount">
-                      {formatCurrency(transaction.amount)}
-                    </td>
-                    <td>
-                      <span
-                        className={`transaction-status ${transaction.status.toLowerCase()}`}
-                      >
-                        {transaction.status}
-                      </span>
-                    </td>
+          <div className="dashboard-table-card">
+            <div className="dashboard-table-wrapper">
+              <table className="dashboard-table">
+                <thead>
+                  <tr>
+                    <th>Transaction ID</th>
+                    <th>Customer</th>
+                    <th>Date</th>
+                    <th>Product</th>
+                    <th>Amount</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+
+                <tbody>
+                  {recentTransactions.map((transaction) => (
+                    <tr key={transaction.id}>
+                      <td className="transaction-id">{transaction.id}</td>
+                      <td>{transaction.customer}</td>
+                      <td>{transaction.date}</td>
+                      <td>{transaction.product}</td>
+                      <td className="transaction-amount">
+                        {formatCurrency(transaction.amount)}
+                      </td>
+                      <td>
+                        <span
+                          className={`transaction-status ${transaction.status.toLowerCase()}`}
+                        >
+                          {transaction.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>

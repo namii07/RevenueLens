@@ -4,8 +4,10 @@ import {
   Building2,
   CheckCircle2,
   Clock3,
+  Cpu,
   Database,
   FileText,
+  MessageSquarePlus,
   Send,
   Trash2,
   Upload,
@@ -15,76 +17,120 @@ import { toast } from "react-toastify";
 
 import PageHeader from "../components/layout/PageHeader";
 import MarkdownMessage from "../components/common/MarkdownMessage";
+import AgentTrace from "../components/common/AgentTrace";
 import { extractTrailingSourcesSection } from "../utils/markdownUtils";
 import aiService from "../services/aiService";
+import { useAuth } from "../context/AuthContext";
 import { useBusiness } from "../context/BusinessContext";
 import "./AIAnalyst.css";
+
+const WELCOME_MESSAGE = {
+  role: "assistant",
+  content:
+    "AI Analyst is ready. Ask about live business revenue, products, customers, regions, strategy, or uploaded business documents.",
+  sources: [],
+};
 
 const examplePrompts = [
   "What is my total revenue this month?",
   "Which product generated the highest revenue?",
-  "Which region performed best?",
-  "What is my average order value?",
+  "Compare regional performance and top customers.",
   "Summarize the uploaded business report.",
+  "Analyze our revenue trends and recommend Q4 growth strategies.",
 ];
 
 function AIAnalyst() {
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
 
+  const { user } = useAuth();
   const {
     businesses,
     activeBusinessId,
     selectBusiness,
   } = useBusiness();
   const businessId = activeBusinessId;
+  const storageKey = businessId
+    ? `revenuelens_ai_conv_${user?.id || "anon"}_${businessId}`
+    : null;
   const [documents, setDocuments] = useState([]);
-  const [messages, setMessages] = useState([
-    {
-      role: "assistant",
-      content:
-        "Select a business and ask about your live sales analytics or upload PDF, DOCX, or TXT documents to query your knowledge base.",
-      sources: [],
-    },
-  ]);
+  const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [question, setQuestion] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [conversationId, setConversationId] = useState(null);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    setMessages([WELCOME_MESSAGE]);
+    setConversationId(null);
+
     if (!businessId) {
       setDocuments([]);
-      return;
+      return undefined;
     }
 
     setLoadingDocuments(true);
     setError("");
     aiService
       .listDocuments(Number(businessId))
-      .then((items) => setDocuments(Array.isArray(items) ? items : []))
-      .catch((loadError) =>
-        setError(
-          loadError.response?.data?.detail ||
-            loadError.response?.data?.message ||
-            "Unable to load the knowledge base."
-        )
-      )
-      .finally(() => setLoadingDocuments(false));
+      .then((items) => {
+        if (!cancelled) {
+          setDocuments(Array.isArray(items) ? items : []);
+        }
+      })
+      .catch((loadError) => {
+        if (!cancelled) {
+          setError(
+            loadError.response?.data?.detail ||
+              loadError.response?.data?.message ||
+              "Unable to load the knowledge base."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDocuments(false);
+      });
 
-    setMessages([
-      {
-        role: "assistant",
-        content:
-          "AI Analyst is ready. Ask about live business revenue, products, regions, or uploaded business documents.",
-        sources: [],
-      },
-    ]);
-    setConversationId(null);
-  }, [businessId]);
+    const savedConvId = storageKey ? localStorage.getItem(storageKey) : null;
+    if (savedConvId) {
+      setLoadingHistory(true);
+      aiService
+        .getHistory(Number(businessId), savedConvId)
+        .then((res) => {
+          if (cancelled) return;
+          const histMessages = Array.isArray(res?.messages) ? res.messages : [];
+          if (histMessages.length > 0) {
+            setConversationId(res.conversationId || savedConvId);
+            setMessages(
+              histMessages.map((m) => ({
+                role: m.role === "user" ? "user" : "assistant",
+                content: m.content || "",
+                sources: Array.isArray(m.sources) ? m.sources : [],
+              }))
+            );
+          } else if (storageKey) {
+            localStorage.removeItem(storageKey);
+          }
+        })
+        .catch(() => {
+          if (!cancelled && storageKey) {
+            localStorage.removeItem(storageKey);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingHistory(false);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [businessId, storageKey]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -139,6 +185,16 @@ function AIAnalyst() {
     }
   };
 
+  const handleNewConversation = () => {
+    if (sending) return;
+    if (storageKey) {
+      localStorage.removeItem(storageKey);
+    }
+    setConversationId(null);
+    setMessages([WELCOME_MESSAGE]);
+    setError("");
+  };
+
   const submitQuestion = async (rawText) => {
     const text = rawText.trim();
     if (!text || !businessId || sending) return;
@@ -157,7 +213,12 @@ function AIAnalyst() {
         conversationId,
         history,
       });
-      setConversationId(response.conversationId);
+      if (response.conversationId) {
+        setConversationId(response.conversationId);
+        if (storageKey) {
+          localStorage.setItem(storageKey, response.conversationId);
+        }
+      }
       setMessages((previous) => [
         ...previous,
         {
@@ -165,6 +226,10 @@ function AIAnalyst() {
           content: response.answer,
           route: response.route || "RAG",
           sources: response.sources || [],
+          trace: response.trace || [],
+          intent: response.intent || "",
+          plan: response.plan || {},
+          executionStatus: response.executionStatus || "",
         },
       ]);
     } catch (chatError) {
@@ -177,8 +242,10 @@ function AIAnalyst() {
         ...previous,
         {
           role: "assistant",
-          content: "I could not process that question. Please check the service connection and try again.",
+          content: msg,
+          route: "ERROR",
           sources: [],
+          executionStatus: "FAILED",
         },
       ]);
     } finally {
@@ -295,11 +362,27 @@ function AIAnalyst() {
 
         <section className="ai-chat-panel">
           <div className="ai-chat-heading">
-            <div className="ai-chat-heading-icon"><Bot size={19} /></div>
-            <div>
-              <h3>RevenueLens Intelligence</h3>
-              <p>Answers from live MySQL analytics and uploaded documents</p>
+            <div className="ai-chat-heading-left">
+              <div className="ai-chat-heading-icon"><Bot size={19} /></div>
+              <div>
+                <h3>RevenueLens Intelligence</h3>
+                <p>
+                  {loadingHistory
+                    ? "Loading conversation history…"
+                    : "Answers from live MySQL analytics, specialist AI agents, and uploaded documents"}
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              className="ai-new-chat-btn"
+              onClick={handleNewConversation}
+              disabled={sending || !businessId}
+              title="Start a new conversation"
+            >
+              <MessageSquarePlus size={14} />
+              <span>New Chat</span>
+            </button>
           </div>
 
           <div className="ai-messages" aria-live="polite">
@@ -325,21 +408,38 @@ function AIAnalyst() {
                   )}
                   <div className="ai-message-content">
                     {isAssistant && message.route && (
-                      <div
-                        className={`ai-route-badge ${
-                          message.route === "DATABASE"
-                            ? "ai-route-database"
-                            : "ai-route-rag"
-                        }`}
-                      >
-                        {message.route === "DATABASE" ? (
-                          <>
-                            <Database size={10} /> Database Intelligence
-                          </>
-                        ) : (
-                          <>
-                            <FileText size={10} /> Document RAG
-                          </>
+                      <div className="ai-meta-badges">
+                        <div
+                          className={`ai-route-badge ${
+                            message.route === "DATABASE"
+                              ? "ai-route-database"
+                              : message.route === "MULTI_AGENT"
+                              ? "ai-route-multi"
+                              : message.route === "ERROR"
+                              ? "ai-route-error"
+                              : "ai-route-rag"
+                          }`}
+                        >
+                          {message.route === "DATABASE" ? (
+                            <>
+                              <Database size={10} /> Database Intelligence
+                            </>
+                          ) : message.route === "MULTI_AGENT" ? (
+                            <>
+                              <Cpu size={10} /> Multi-Agent BI
+                            </>
+                          ) : message.route === "ERROR" ? (
+                            <>
+                              <AlertCircle size={10} /> Service Error
+                            </>
+                          ) : (
+                            <>
+                              <FileText size={10} /> Document RAG
+                            </>
+                          )}
+                        </div>
+                        {message.intent && (
+                          <span className="ai-intent-pill">{message.intent}</span>
                         )}
                       </div>
                     )}
@@ -358,6 +458,15 @@ function AIAnalyst() {
                           <p className="ai-user-text">{message.content}</p>
                         )}
                       </div>
+                    )}
+
+                    {isAssistant && (
+                      <AgentTrace
+                        trace={message.trace}
+                        plan={message.plan}
+                        intent={message.intent}
+                        executionStatus={message.executionStatus}
+                      />
                     )}
 
                     {isAssistant && displaySources.length > 0 && (

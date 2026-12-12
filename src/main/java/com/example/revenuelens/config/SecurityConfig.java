@@ -50,6 +50,8 @@ public class SecurityConfig {
                         "/api/auth/login"
                 ).permitAll()
 
+                .requestMatchers("/api/internal/ai/**").permitAll()
+
                 .anyRequest().authenticated()
             )
 

@@ -7,6 +7,7 @@ langchain==0.3.19
 langchain-community==0.3.18
 langchain-chroma==0.2.2
 langchain-google-genai==2.0.10
+langgraph==0.3.34
 sentence-transformers==3.4.1
 chromadb==0.6.3
 PyMuPDF==1.25.3

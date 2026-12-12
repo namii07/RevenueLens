@@ -25,6 +25,11 @@ const aiService = {
   chat: (payload) =>
     api.post("/api/ai/chat", payload).then((response) => response.data),
 
+  getHistory: (businessId, conversationId) =>
+    api
+      .get(`/api/ai/history/${conversationId}`, { params: { businessId } })
+      .then((response) => response.data),
+
   getDocuments: (businessId) =>
     aiService.listDocuments(businessId).then((items) => ({ data: items || [] })),
   sendMessage: (payload) =>

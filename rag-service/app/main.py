@@ -5,23 +5,25 @@ import logging
 import os
 import re
 import sqlite3
+import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-import chromadb
-from chromadb.config import Settings as ChromaSettings
 import fitz
 from docx import Document as DocxDocument
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_chroma import Chroma
-from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_core.documents import Document
 from pydantic import BaseModel, Field
+
+from . import rag_store
+from .gemini_client import GeminiRestChatModel
+from .tools import create_agent_toolsets
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=True)
 
@@ -44,6 +46,13 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10"))
+SPRING_BACKEND_URL = os.getenv("SPRING_BACKEND_URL", "http://localhost:8082")
+ENABLE_MULTI_AGENT_ORCHESTRATOR = os.getenv("ENABLE_MULTI_AGENT_ORCHESTRATOR", "false").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
 
 app = FastAPI(title="RevenueLens RAG Service", version="1.0.0")
 
@@ -67,93 +76,39 @@ class ChatRequest(BaseModel):
     business_id: str = Field(min_length=1)
     user_id: str = Field(min_length=1)
     question: str = Field(min_length=2, max_length=4000)
+    business_name: Optional[str] = None
     conversation_id: Optional[str] = None
     history: list[dict] = Field(default_factory=list, max_length=20)
+    use_orchestrator: Optional[bool] = None
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def db() -> sqlite3.Connection:
-    connection = sqlite3.connect(SQLITE_DATABASE)
-    connection.row_factory = sqlite3.Row
-    return connection
+@contextmanager
+def db():
+    with rag_store.db(SQLITE_DATABASE) as connection:
+        yield connection
 
 
 def initialize_database() -> None:
-    with db() as connection:
-        connection.executescript("""
-            CREATE TABLE IF NOT EXISTS documents (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                business_id TEXT NOT NULL,
-                file_name TEXT NOT NULL,
-                file_type TEXT NOT NULL,
-                file_hash TEXT,
-                uploaded_at TEXT NOT NULL,
-                status TEXT NOT NULL,
-                chunk_count INTEGER NOT NULL DEFAULT 0,
-                error_message TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS chat_messages (
-                id TEXT PRIMARY KEY,
-                conversation_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                business_id TEXT NOT NULL,
-                role TEXT NOT NULL,
-                content TEXT NOT NULL,
-                sources TEXT NOT NULL DEFAULT '[]',
-                created_at TEXT NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_documents_scope ON documents(user_id, business_id);
-            CREATE INDEX IF NOT EXISTS idx_chat_scope ON chat_messages(conversation_id, user_id, business_id);
-        """)
-        existing_cols = {
-            row["name"]
-            for row in connection.execute("PRAGMA table_info(documents)").fetchall()
-        }
-        if "file_hash" not in existing_cols:
-            connection.execute("ALTER TABLE documents ADD COLUMN file_hash TEXT")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_documents_hash ON documents(user_id, business_id, file_hash)")
+    rag_store.initialize_database(SQLITE_DATABASE)
 
 
 initialize_database()
 
-_embeddings = None
-_chroma_client = None
-_vectorstore = None
-
 
 def get_embeddings():
-    global _embeddings
-    if _embeddings is None:
-        _embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
-    return _embeddings
+    return rag_store.get_embeddings()
 
 
 def get_chroma_client():
-    global _chroma_client
-    if _chroma_client is None:
-        _chroma_client = chromadb.PersistentClient(
-            path=str(CHROMA_DIRECTORY),
-            settings=ChromaSettings(anonymized_telemetry=False),
-        )
-    return _chroma_client
+    return rag_store.get_chroma_client()
 
 
-def get_vectorstore() -> Chroma:
-    global _vectorstore
-    if _vectorstore is None:
-        _vectorstore = Chroma(
-            client=get_chroma_client(),
-            collection_name="revenuelens_documents",
-            embedding_function=get_embeddings(),
-            persist_directory=str(CHROMA_DIRECTORY),
-        )
-    return _vectorstore
+def get_vectorstore():
+    return rag_store.get_vectorstore()
 
 
 def verify_internal_token(x_revenuelens_service_token: Optional[str]) -> None:
@@ -266,6 +221,7 @@ def health():
         "gemini_configured": bool(GEMINI_API_KEY),
         "gemini_model": GEMINI_MODEL,
         "embedding_model": EMBEDDING_MODEL,
+        "orchestrator_enabled": ENABLE_MULTI_AGENT_ORCHESTRATOR,
     }
 
 
@@ -459,23 +415,49 @@ def delete_document(
     return {"deleted": True, "id": document_id, "deletedVectors": deleted_vectors}
 
 
-def generate_answer(question: str, history: list[dict], context: str) -> str:
+def redact_secrets(text: str) -> str:
+    msg = str(text or "")
+    for secret in (SERVICE_TOKEN, GEMINI_API_KEY):
+        if secret and len(secret) >= 4:
+            msg = msg.replace(secret, "[REDACTED]")
+    return re.sub(r"(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*", r"\1[REDACTED]", msg)
+
+
+def sanitize_history_items(history: list[dict], limit: int = 8, max_chars: int = 800) -> list[dict]:
+    cleaned: list[dict] = []
+    for item in (history or [])[-limit:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get("role", "user")).strip().lower()
+        if role not in ("user", "assistant"):
+            role = "user"
+        content = str(item.get("content", "")).strip()
+        if not content:
+            continue
+        if len(content) > max_chars:
+            content = content[:max_chars] + "..."
+        cleaned.append({"role": role, "content": content})
+    return cleaned
+
+
+def build_gemini_llm(temperature: float = 0.1):
     if not GEMINI_API_KEY:
         raise HTTPException(
             status_code=503,
             detail="Gemini API key is not configured in the RAG service environment.",
         )
 
-    try:
-        from langchain_google_genai import ChatGoogleGenerativeAI
+    return GeminiRestChatModel(
+        api_key=GEMINI_API_KEY,
+        model=GEMINI_MODEL,
+        temperature=temperature,
+        timeout=60.0,
+    )
 
-        llm = ChatGoogleGenerativeAI(
-            model=GEMINI_MODEL,
-            google_api_key=GEMINI_API_KEY,
-            temperature=0.1,
-            transport="rest",
-            timeout=30,
-        )
+
+def generate_answer(question: str, history: list[dict], context: str) -> str:
+    try:
+        llm = build_gemini_llm(temperature=0.1)
         history_text = "\n".join(
             f"{message.get('role', 'user').title()}: {message.get('content', '')}"
             for message in history[-8:]
@@ -519,13 +501,137 @@ def chat(
     x_revenuelens_service_token: Optional[str] = Header(default=None, alias="X-Revenuelens-Service-Token"),
     x_revenuelens_user_id: Optional[str] = Header(default=None, alias="X-Revenuelens-User-Id"),
     x_revenuelens_business_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Business-Id"),
+    x_revenuelens_request_id: Optional[str] = Header(default=None, alias="X-Revenuelens-Request-Id"),
 ):
+    started = time.perf_counter()
+    request_id = (x_revenuelens_request_id or "").strip() or str(uuid.uuid4())
     verify_internal_token(x_revenuelens_service_token)
     user_id = str(request.user_id).strip()
     business_id = str(request.business_id).strip()
     validate_scope(user_id, business_id, x_revenuelens_user_id, x_revenuelens_business_id)
 
-    conversation_id = request.conversation_id or str(uuid.uuid4())
+    has_existing_conv = bool(request.conversation_id and str(request.conversation_id).strip())
+    conversation_id = str(request.conversation_id).strip() if has_existing_conv else str(uuid.uuid4())
+
+    persisted_history: list[dict] = []
+    if has_existing_conv:
+        try:
+            persisted_history = rag_store.load_scoped_conversation_history(
+                conversation_id=conversation_id,
+                user_id=user_id,
+                business_id=business_id,
+                max_messages=8,
+                db_path=SQLITE_DATABASE,
+            )
+        except PermissionError as exc:
+            logger.warning(
+                "conversation_access_denied request_id=%s conversation_id=%s user_id=%s business_id=%s",
+                request_id, conversation_id, user_id, business_id,
+            )
+            raise HTTPException(status_code=403, detail=str(exc))
+
+    effective_history = (
+        persisted_history
+        if persisted_history
+        else (sanitize_history_items(request.history) if has_existing_conv else [])
+    )
+
+    should_use_orchestrator = (
+        request.use_orchestrator
+        if request.use_orchestrator is not None
+        else ENABLE_MULTI_AGENT_ORCHESTRATOR
+    )
+
+    if should_use_orchestrator:
+        from app.agents import run_orchestrator_workflow
+
+        toolsets = create_agent_toolsets(
+            user_id=user_id,
+            business_id=business_id,
+            business_name=(request.business_name or f"Business #{business_id}"),
+            backend_url=SPRING_BACKEND_URL,
+            service_token=SERVICE_TOKEN,
+            doc_retriever=lambda u, b, q: rag_store.retrieve_scoped_documents(
+                u,
+                b,
+                q,
+                vectorstore=get_vectorstore(),
+                db_path=SQLITE_DATABASE,
+            ),
+            doc_lister=lambda u, b: rag_store.list_scoped_documents(
+                u,
+                b,
+                db_path=SQLITE_DATABASE,
+            ),
+        )
+
+        try:
+            final_state = run_orchestrator_workflow(
+                llm_factory=lambda: build_gemini_llm(temperature=0.0),
+                question=request.question,
+                user_id=user_id,
+                business_id=business_id,
+                business_name=request.business_name,
+                conversation_id=conversation_id,
+                history=effective_history,
+                toolsets=toolsets,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        selected_agents = (final_state.get("execution_plan") or {}).get("selectedAgents") or []
+        tools_called = sorted({
+            t
+            for out in (final_state.get("agent_outputs") or {}).values()
+            if isinstance(out, dict)
+            for t in (out.get("toolsCalled") or [])
+        })
+        exec_status = final_state.get("execution_status", "COMPLETED")
+
+        if exec_status == "FAILED":
+            err_msg = redact_secrets("; ".join(final_state.get("errors") or []) or "Multi-agent orchestration failed")
+            logger.error(
+                "ai_chat_failed request_id=%s conversation_id=%s user_id=%s business_id=%s agents=%s duration_ms=%s error=%s",
+                request_id, conversation_id, user_id, business_id, selected_agents, duration_ms, err_msg,
+            )
+            if "not configured" in err_msg.lower():
+                raise HTTPException(status_code=503, detail=err_msg)
+            if "timed out" in err_msg.lower():
+                raise HTTPException(status_code=504, detail=err_msg)
+            if "rate limit" in err_msg.lower() or "429" in err_msg:
+                raise HTTPException(status_code=429, detail=err_msg)
+            raise HTTPException(status_code=502, detail=err_msg)
+
+        answer = final_state.get("final_answer", "")
+        sources = final_state.get("sources") or []
+        with db() as connection:
+            now = utc_now()
+            for role, content, message_sources in (
+                ("user", request.question, []),
+                ("assistant", answer, sources),
+            ):
+                connection.execute(
+                    "INSERT INTO chat_messages (id,conversation_id,user_id,business_id,role,content,sources,created_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (str(uuid.uuid4()), conversation_id, user_id, business_id, role, content, json.dumps(message_sources), now),
+                )
+
+        logger.info(
+            "ai_chat_completed request_id=%s conversation_id=%s user_id=%s business_id=%s route=MULTI_AGENT intent=%s agents=%s tools=%s status=%s duration_ms=%s",
+            request_id, conversation_id, user_id, business_id, final_state.get("intent"), selected_agents, tools_called, exec_status, duration_ms,
+        )
+
+        return {
+            "conversationId": conversation_id,
+            "answer": answer,
+            "sources": sources,
+            "route": final_state.get("route", "MULTI_AGENT"),
+            "trace": final_state.get("trace") or [],
+            "intent": final_state.get("intent", "general"),
+            "plan": final_state.get("execution_plan") or {},
+            "executionStatus": exec_status,
+        }
+
     scope_filter = build_scope_filter(user_id, business_id)
 
     with db() as connection:
@@ -582,7 +688,7 @@ def chat(
                     seen_sources.add(key)
                     sources.append({"documentName": file_label, "pageNumber": page_label})
 
-            answer = generate_answer(request.question, request.history, "\n\n".join(context_blocks))
+            answer = generate_answer(request.question, effective_history, "\n\n".join(context_blocks))
             if "could not find that information in the uploaded documents" in answer.lower():
                 sources = []
 
@@ -597,7 +703,21 @@ def chat(
                 (str(uuid.uuid4()), conversation_id, user_id, business_id, role, content, json.dumps(message_sources), now),
             )
 
-    return {"conversationId": conversation_id, "answer": answer, "sources": sources, "route": "RAG"}
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    logger.info(
+        "ai_chat_completed request_id=%s conversation_id=%s user_id=%s business_id=%s route=RAG sources_count=%s duration_ms=%s",
+        request_id, conversation_id, user_id, business_id, len(sources), duration_ms,
+    )
+    return {
+        "conversationId": conversation_id,
+        "answer": answer,
+        "sources": sources,
+        "route": "RAG",
+        "trace": [],
+        "intent": "document",
+        "plan": {},
+        "executionStatus": "COMPLETED",
+    }
 
 
 @app.get("/chat/history/{conversation_id}")
@@ -614,6 +734,16 @@ def chat_history(
     business_id = str(business_id).strip()
     validate_scope(user_id, business_id, x_revenuelens_user_id, x_revenuelens_business_id)
     with db() as connection:
+        owners = connection.execute(
+            "SELECT DISTINCT user_id, business_id FROM chat_messages WHERE conversation_id=?",
+            (conversation_id,),
+        ).fetchall()
+        for row in owners:
+            if str(row["user_id"]) != str(user_id) or str(row["business_id"]) != str(business_id):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Conversation does not belong to the authenticated user or active business workspace.",
+                )
         rows = connection.execute(
             "SELECT role,content,sources,created_at FROM chat_messages WHERE conversation_id=? AND user_id=? AND business_id=? ORDER BY created_at ASC",
             (conversation_id, str(user_id), str(business_id)),

@@ -14,4 +14,6 @@ public interface BusinessRepository extends JpaRepository<Business, Long> {
     List<Business> findByOwnerEmail(String email);
 
     Optional<Business> findByIdAndOwnerEmail(Long id, String email);
+
+    Optional<Business> findByIdAndOwnerId(Long id, Long ownerId);
 }

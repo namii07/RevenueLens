@@ -101,7 +101,11 @@ public class AiAnalystService {
                 "sources", List.of(Map.of(
                         "documentName", "Database Analytics (" + businessName + ")",
                         "pageNumber", sourceScope
-                ))
+                )),
+                "trace", List.of(),
+                "intent", "database",
+                "plan", Map.of(),
+                "executionStatus", "COMPLETED"
         );
     }
 

@@ -1,5 +1,7 @@
 package com.example.revenuelens;
 
+import com.example.revenuelens.controller.AiProxyController;
+import com.example.revenuelens.controller.InternalAnalyticsController;
 import com.example.revenuelens.dto.*;
 import com.example.revenuelens.entity.*;
 import com.example.revenuelens.exception.GlobalExceptionHandler;
@@ -16,6 +18,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
@@ -360,5 +366,146 @@ class RevenueLensServicesTests {
         assertTrue(csvText.contains("Laptop Pro"));
         assertFalse(csvText.contains("Office Desk"));
         assertTrue(csvText.contains("2000.00"));
+    }
+
+    @Test
+    void internalAnalyticsControllerEnforcesServiceTokenOwnershipAndComputesDomainData() {
+        BusinessRepository businessRepo = mock(BusinessRepository.class);
+        SalesAnalyticsService analyticsService = mock(SalesAnalyticsService.class);
+        ProductRepository productRepo = mock(ProductRepository.class);
+        CustomerRepository customerRepo = mock(CustomerRepository.class);
+        SalesTransactionRepository txnRepo = mock(SalesTransactionRepository.class);
+
+        InternalAnalyticsController controller = new InternalAnalyticsController(
+                businessRepo, analyticsService, productRepo, customerRepo, txnRepo, "secret-token");
+
+        User owner = new User();
+        owner.setId(6L);
+        owner.setEmail("owner@novatech.com");
+        Business biz = new Business();
+        biz.setId(19L);
+        biz.setName("NovaTech");
+        biz.setOwner(owner);
+
+        when(businessRepo.findByIdAndOwnerId(19L, 6L)).thenReturn(Optional.of(biz));
+        when(businessRepo.findByIdAndOwnerId(19L, 99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResponseStatusException.class, () ->
+                controller.getMonthlyTrends("wrong-token", "6", "19", null, null));
+        assertThrows(ResourceNotFoundException.class, () ->
+                controller.getMonthlyTrends("secret-token", "99", "19", null, null));
+
+        SalesTransaction completed = new SalesTransaction();
+        completed.setExternalOrderId("ORD-1");
+        completed.setTransactionDate(LocalDate.of(2026, 10, 10));
+        completed.setQuantity(2);
+        completed.setUnitPrice(new BigDecimal("1000"));
+        completed.setUnitCost(new BigDecimal("600"));
+        completed.setStatus("Completed");
+        completed.setRegion("South");
+        completed.setProductName("NovaPhone");
+
+        SalesTransaction cancelled = new SalesTransaction();
+        cancelled.setExternalOrderId("ORD-2");
+        cancelled.setTransactionDate(LocalDate.of(2026, 10, 12));
+        cancelled.setQuantity(1);
+        cancelled.setUnitPrice(new BigDecimal("500"));
+        cancelled.setUnitCost(new BigDecimal("300"));
+        cancelled.setStatus("Cancelled");
+        cancelled.setRegion("South");
+
+        when(txnRepo.findByBusinessIdOrderByTransactionDateDescIdDesc(19L))
+                .thenReturn(List.of(completed, cancelled));
+
+        Map<String, Object> trends = controller.getMonthlyTrends("secret-token", "6", "19", null, null);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> months = (List<Map<String, Object>>) trends.get("months");
+        assertEquals(1, months.size());
+        assertEquals(new BigDecimal("2000"), months.get(0).get("revenue"));
+
+        Map<String, Object> statusSummary = controller.getTransactionStatusSummary("secret-token", "6", "19", null, null);
+        assertEquals(2, statusSummary.get("totalTransactions"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aiProxyControllerEnforcesOwnershipFeatureFlagOverridesAndDatabaseFallback() {
+        BusinessRepository businessRepo = mock(BusinessRepository.class);
+        UserRepository userRepo = mock(UserRepository.class);
+        AiAnalystService analystService = mock(AiAnalystService.class);
+        RestTemplate restTemplate = mock(RestTemplate.class);
+
+        User userA = new User();
+        userA.setId(6L);
+        userA.setEmail("a@test.com");
+        Business bizA = new Business();
+        bizA.setId(19L);
+        bizA.setName("NovaTech");
+        bizA.setOwner(userA);
+
+        when(userRepo.findByEmail("a@test.com")).thenReturn(Optional.of(userA));
+        when(businessRepo.findByIdAndOwnerEmail(19L, "a@test.com")).thenReturn(Optional.of(bizA));
+        when(businessRepo.findByIdAndOwnerEmail(20L, "a@test.com")).thenReturn(Optional.empty());
+
+        var authA = new UsernamePasswordAuthenticationToken("a@test.com", null, List.of());
+
+        // 1. Flag disabled: client CANNOT force use_orchestrator=true or user_id="999"
+        AiProxyController disabledProxy = new AiProxyController(
+                restTemplate, businessRepo, userRepo, analystService,
+                "http://localhost:8001", "svc-tok", false);
+
+        // User A cannot access Business 20
+        assertThrows(ResourceNotFoundException.class, () ->
+                disabledProxy.chat(Map.of("businessId", 20L, "question", "Revenue?"), authA));
+
+        when(analystService.isDatabaseQuestion("What is my total revenue?")).thenReturn(true);
+        when(analystService.answerDatabaseQuestion(19L, "NovaTech", "a@test.com", "What is my total revenue?", null))
+                .thenReturn(Map.of("conversationId", "c1", "answer", "₹100", "route", "DATABASE", "sources", List.of()));
+
+        ResponseEntity<?> dbResp = disabledProxy.chat(
+                Map.of("businessId", 19L, "question", "What is my total revenue?",
+                        "use_orchestrator", true, "user_id", "999"),
+                authA);
+        assertEquals(HttpStatus.OK, dbResp.getStatusCode());
+        assertEquals("DATABASE", ((Map<String, Object>) dbResp.getBody()).get("route"));
+        verifyNoInteractions(restTemplate);
+
+        when(analystService.isDatabaseQuestion("Summarize Q3 report")).thenReturn(false);
+        when(restTemplate.postForEntity(eq("http://localhost:8001/chat"), any(), eq(Object.class)))
+                .thenAnswer(inv -> {
+                    org.springframework.http.HttpEntity<Map<String, Object>> entity = inv.getArgument(1);
+                    Map<String, Object> body = entity.getBody();
+                    assertEquals("6", body.get("user_id"));
+                    assertEquals("19", body.get("business_id"));
+                    assertEquals(Boolean.FALSE, body.get("use_orchestrator"));
+                    return ResponseEntity.ok(Map.of(
+                            "conversationId", "c2",
+                            "answer", "Doc summary",
+                            "sources", List.of(),
+                            "route", "RAG"));
+                });
+
+        ResponseEntity<?> ragResp = disabledProxy.chat(
+                Map.of("businessId", 19L, "question", "Summarize Q3 report",
+                        "use_orchestrator", true, "user_id", "999"),
+                authA);
+        assertEquals("RAG", ((Map<String, Object>) ragResp.getBody()).get("route"));
+
+        // 2. Flag enabled: sends use_orchestrator=true and falls back to DATABASE when upstream fails on DB query
+        AiProxyController enabledProxy = new AiProxyController(
+                restTemplate, businessRepo, userRepo, analystService,
+                "http://localhost:8001", "svc-tok", true);
+        when(restTemplate.postForEntity(eq("http://localhost:8001/chat"), any(), eq(Object.class)))
+                .thenThrow(new RestClientException("Connection refused"));
+
+        ResponseEntity<?> fallbackResp = enabledProxy.chat(
+                Map.of("businessId", 19L, "question", "What is my total revenue?"),
+                authA);
+        assertEquals(HttpStatus.OK, fallbackResp.getStatusCode());
+        assertEquals("DATABASE", ((Map<String, Object>) fallbackResp.getBody()).get("route"));
+
+        // Non-DB question throws clean 502 instead of raw stack trace when FastAPI unreachable
+        assertThrows(ResponseStatusException.class, () ->
+                enabledProxy.chat(Map.of("businessId", 19L, "question", "Summarize Q3 report"), authA));
     }
 }
