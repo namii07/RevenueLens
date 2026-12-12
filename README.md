@@ -1,21 +1,24 @@
 # RevenueLens
-### Business Intelligence, Revenue Analytics & Agentic AI Platform
+### Business Performance Intelligence & AI Analytics Platform
 
-**RevenueLens** is an AI-powered business intelligence and revenue analytics platform designed to help businesses understand their financial performance, discover actionable insights, monitor operational trends, and make data-driven decisions.
+RevenueLens is a full-stack, multi-tenant Business Intelligence and Revenue Analytics platform designed to help businesses monitor financial performance, analyze operational trends, understand customer behavior, and make data-driven decisions.
 
-It combines a modern full-stack application with real-time business analytics, document-based Retrieval-Augmented Generation (RAG), and a LangGraph-powered multi-agent AI system.
+The platform combines real-time MySQL-backed business analytics, product and customer management, CSV data imports, financial reporting, Retrieval-Augmented Generation (RAG), and a LangGraph-powered multi-agent AI system.
 
-Rather than simply displaying business metrics, RevenueLens enables users to interact with their business data through **RevenueLens Copilot** — an intelligent assistant capable of answering general questions, analyzing live business information, researching uploaded documents, generating forecasts, identifying anomalies, and preparing business reports.
+At its core is **RevenueLens Copilot** — an embedded AI assistant that combines general-purpose AI capabilities with business intelligence, document research, forecasting, anomaly detection, and report generation.
+
+RevenueLens transforms business data into meaningful insights through an integrated platform built with React, Spring Boot, FastAPI, Google Gemini, ChromaDB, and LangGraph.
 
 ---
 
 ## Table of Contents
 
 - [Project Overview](#project-overview)
-- [Key Features](#key-features)
+- [Core Features](#core-features)
 - [RevenueLens Copilot](#revenuelens-copilot)
-- [AI and RAG Architecture](#ai-and-rag-architecture)
-- [Business Intelligence](#business-intelligence)
+- [AI Analyst & Document RAG](#ai-analyst--document-rag)
+- [Multi-Agent AI Architecture](#multi-agent-ai-architecture)
+- [Business Intelligence & Analytics](#business-intelligence--analytics)
 - [Technology Stack](#technology-stack)
 - [System Architecture](#system-architecture)
 - [Project Structure](#project-structure)
@@ -24,7 +27,7 @@ Rather than simply displaying business metrics, RevenueLens enables users to int
 - [Environment Configuration](#environment-configuration)
 - [Running the Application](#running-the-application)
 - [API Architecture](#api-architecture)
-- [Security and Data Isolation](#security-and-data-isolation)
+- [Security & Data Isolation](#security--data-isolation)
 - [Testing](#testing)
 - [Future Enhancements](#future-enhancements)
 - [Author](#author)
@@ -33,66 +36,104 @@ Rather than simply displaying business metrics, RevenueLens enables users to int
 
 ## Project Overview
 
-Businesses generate large volumes of sales, customer, product, and financial information. However, converting this information into meaningful business decisions often requires manual analysis, multiple reporting tools, and significant effort.
+Businesses generate large volumes of information through sales transactions, customer interactions, product operations, and financial activities. However, converting this information into actionable insights often requires manual analysis and multiple disconnected tools.
 
-RevenueLens addresses this challenge through a centralized platform that combines:
+RevenueLens addresses this challenge through a centralized business intelligence platform that integrates:
 
-- Business data management.
+- Business workspace management.
+- Product, customer, and transaction management.
 - Revenue and profitability analytics.
-- Product and customer intelligence.
-- Regional performance analysis.
-- Revenue forecasting.
-- Anomaly detection.
-- Document intelligence through RAG.
+- Regional and product performance analysis.
+- CSV-based bulk data imports.
+- Financial and operational reporting.
+- Document-based Retrieval-Augmented Generation.
 - Multi-agent AI orchestration.
-- Automated business reporting.
+- Intelligent business forecasting and anomaly detection.
+- Conversational AI-powered business assistance.
 
-The platform provides a unified workspace where users can manage business information, explore performance metrics, upload business documents, and communicate with an AI assistant that understands both general business concepts and the user's authorized business context.
+### Project Objective
 
-### Core Objective
-
-To transform raw business data into understandable insights and actionable recommendations through integrated analytics and agentic AI.
+To provide businesses with a unified platform that transforms raw operational and financial data into understandable insights, meaningful reports, and actionable business recommendations.
 
 ---
 
-## Key Features
+## Core Features
 
-### 1. Business Workspace Management
+### 1. Multi-Workspace Authentication & Business Isolation
 
-- Secure user registration and authentication.
-- JWT-based authentication and authorization.
-- Multiple business workspaces.
-- Active business context management.
-- Business-specific products, customers, and transactions.
-- Workspace-level data isolation.
+- User registration, login, and profile management.
+- JWT-based authentication using Spring Security.
+- Secure password handling with BCrypt.
+- Multiple business workspace creation and management.
+- Active business workspace switching.
+- Business-specific products, customers, transactions, and analytics.
+- Server-side ownership validation and access control.
 
-### 2. Product Management
+### 2. Business Intelligence Dashboard
 
-- Create, view, update, and manage products.
-- Maintain product categories and pricing.
-- Track available inventory.
-- Monitor low-stock products.
-- Analyze product-level revenue and sales performance.
+The dashboard provides a centralized overview of business performance using live database information.
 
-### 3. Customer Management
+Key performance indicators include:
 
-- Maintain individual and business customer records.
-- Manage customer information and identifiers.
-- Analyze customer purchasing patterns.
+- Total Revenue.
+- Gross Profit.
+- Profit Margin.
+- Average Order Value (AOV).
+- Total Orders.
+- Active Customers.
+- Total Products.
+
+Additional analytical visualizations include:
+
+- Monthly revenue and profit trends.
+- Product and category performance.
+- Regional revenue distribution.
+- Returning customer rate.
+- Customer Lifetime Value (CLV).
+- Business performance comparisons.
+
+Dashboard metrics support date-range filtering, including:
+
+- All Time.
+- This Month.
+- Last Month.
+- Last 30 Days.
+- Last 90 Days.
+- This Year.
+- Custom Date Range.
+
+### 3. Product Management
+
+- Create, view, update, and delete product records.
+- Manage product names, SKUs, categories, prices, and stock.
+- Monitor inventory availability.
+- Identify low-stock products.
+- Analyze product-level sales performance.
+- Evaluate product revenue and profitability.
+
+### 4. Customer Management
+
+- Manage individual and business customers.
+- Maintain customer contact information.
+- Support unique external customer identifiers.
+- Analyze purchasing behavior.
 - Identify high-value customers.
 - Understand customer contribution to revenue.
+- Monitor customer activity and retention patterns.
 
-### 4. Sales and Transaction Management
+### 5. Sales & Transaction Management
 
-- Manage business sales transactions.
-- Track transaction dates, quantities, and prices.
-- Maintain transaction statuses and payment methods.
+- Create and manage sales transactions.
 - Associate transactions with products and customers.
-- Analyze completed, pending, and cancelled transactions.
+- Track order IDs and transaction dates.
+- Maintain quantities, selling prices, and unit costs.
+- Track regions and payment methods.
+- Monitor Completed, Pending, and Cancelled transactions.
+- Analyze transaction-level business performance.
 
-### 5. Data Import Management
+### 6. CSV Data Import Management
 
-Import business information using CSV files.
+RevenueLens supports bulk business data imports through CSV files.
 
 Supported import categories:
 
@@ -100,217 +141,216 @@ Supported import categories:
 - Customers.
 - Sales Transactions.
 
-Import functionality includes:
+Import capabilities include:
 
-- CSV structure validation.
+- CSV template validation.
 - Required field validation.
-- Product and customer reference resolution.
-- Business-level ownership checks.
-- Row-level import error reporting.
+- Product SKU resolution.
+- Customer identifier resolution.
+- Case-insensitive matching where supported.
+- Business ownership validation.
+- Row-level error reporting.
 - Import status tracking.
+- Import history management.
 
-### 6. Business Intelligence Dashboard
+For successful sales imports, products and customers must already exist in the active business workspace.
 
-The dashboard provides a centralized view of important business metrics, including:
+**Recommended import order: Products → Customers → Sales Transactions.**
 
-- Total revenue.
-- Gross profit and profitability metrics.
-- Transaction statistics.
-- Revenue trends.
-- Product performance.
-- Customer insights.
-- Regional performance.
-- Business growth indicators.
+### 7. Financial & Operational Reports
 
-### 7. Advanced Analytics
-
-RevenueLens provides multiple analytical perspectives:
-
-| Analytics Module | Purpose |
-|---|---|
-| Revenue Analytics | Understand revenue generation and growth |
-| Product Analytics | Evaluate product sales and profitability |
-| Customer Analytics | Analyze purchasing behavior and customer segments |
-| Regional Analytics | Compare geographical sales performance |
-| Transaction Analytics | Understand transaction status and patterns |
-| Trend Analysis | Identify historical business trends |
-| Comparative Analytics | Compare business performance across periods |
-| Forecasting | Estimate future revenue using historical data |
-| Anomaly Detection | Identify unusual business patterns |
-
-### 8. Business Reports
-
-Generate business reports to support operational reviews and management decisions.
-
-Supported report formats include:
+RevenueLens provides downloadable business reports in multiple formats:
 
 - PDF.
-- Excel.
+- Excel (.xlsx).
 - CSV.
 
-Reports can present relevant business metrics, comparisons, and analytical findings.
+Report categories include:
+
+- Revenue Summary.
+- Product Performance.
+- Customer Performance.
+- Regional Performance.
+- Full Transaction Reports.
+
+Reports support relevant business filters such as date ranges, categories, products, and regions.
 
 ---
 
 ## RevenueLens Copilot
 
-**RevenueLens Copilot** is the integrated AI assistant available throughout the application.
+**RevenueLens Copilot** is an integrated conversational AI assistant available throughout the authenticated application.
 
-It provides a conversational interface for interacting with general knowledge, business information, uploaded documents, and analytical capabilities without requiring users to navigate through multiple modules.
+It allows users to interact with general-purpose AI capabilities, business analytics, and uploaded documents through a unified conversational interface.
 
-### General-Purpose AI
+Rather than requiring users to manually select an AI mode, Copilot intelligently identifies the nature of a request and routes it to the appropriate processing workflow.
+
+### 1. General-Purpose AI
 
 Copilot supports general questions beyond the user's business database.
 
 Examples include:
 
-- Understanding revenue and profitability concepts.
-- Explaining financial KPIs.
-- Discussing business strategies.
-- Understanding customer acquisition cost and customer lifetime value.
+- Business and financial concepts.
+- Revenue and profitability explanations.
+- Business strategy discussions.
 - Programming and technical questions.
-- General knowledge and writing assistance.
+- Coding assistance and debugging.
+- Writing and brainstorming.
+- General knowledge and explanations.
 
-General questions are handled without unnecessarily invoking business analytics tools.
+General-purpose questions are handled without unnecessary business database or document retrieval operations.
 
-### Context-Aware Business Intelligence
+### 2. Context-Aware Business Intelligence
 
 For business-related requests, Copilot can use the authenticated user's active business context and relevant application information.
 
-It can:
+Capabilities include:
 
-- Retrieve live business metrics.
-- Analyze revenue trends.
-- Investigate product performance.
-- Understand customer purchasing patterns.
-- Compare regional performance.
-- Identify business risks.
-- Generate business recommendations.
+- Revenue performance analysis.
+- Product intelligence.
+- Customer behavior analysis.
+- Regional performance analysis.
+- Financial KPI explanations.
+- Business trend identification.
+- Business risk analysis.
+- Data-driven recommendations.
 
-### Intelligent Request Routing
+### 3. Intelligent Request Classification
 
-Copilot classifies incoming requests and routes them to the appropriate processing workflow.
+Copilot supports seven request routes:
 
-| Request Type | Processing |
+| Route | Responsibility |
 |---|---|
-| GENERAL_CHAT | General-purpose AI responses |
-| BUSINESS_ANALYTICS | Live business data analysis |
-| DOCUMENT_QUERY | Uploaded document retrieval |
-| FORECASTING | Historical data-based forecasting |
-| ANOMALY_DETECTION | Unusual business pattern detection |
-| ACTION_REQUEST | Report and action preparation |
-| MIXED_QUERY | Combined general, business, and document intelligence |
+| `GENERAL_CHAT` | General-purpose AI conversations |
+| `BUSINESS_ANALYTICS` | Live business metrics and analytics |
+| `DOCUMENT_QUERY` | Uploaded document retrieval and research |
+| `FORECASTING` | Historical data-based revenue forecasting |
+| `ANOMALY_DETECTION` | Detection of unusual business patterns |
+| `ACTION_REQUEST` | Supported report and action preparation |
+| `MIXED_QUERY` | Combined general, business, and document intelligence |
 
-This avoids executing unnecessary database or document retrieval operations for unrelated general questions.
+This routing approach helps avoid unnecessary processing and selects relevant capabilities based on the user's request.
 
-### Business Pulse
+### 4. Business Pulse
 
-Business Pulse provides business-specific alerts and insights derived from available business information.
+Business Pulse provides proactive business insights derived from available business information.
 
 It is designed to highlight:
 
 - Significant revenue changes.
 - Unusual transaction patterns.
 - Pending and cancelled transaction risks.
-- Low inventory.
+- Low inventory levels.
 - Declining product performance.
 - Inactive customer patterns.
 - Regional performance opportunities.
 
-Insights are prioritized to help users identify areas requiring attention.
+Insights are prioritized using business conditions and relevant application page context.
 
-### Rich AI Responses
+### 5. Interactive AI Experience
 
-Copilot supports structured responses containing:
+RevenueLens Copilot provides an integrated interface with:
 
-- KPI cards.
-- Analytical charts.
-- Evidence indicators.
-- Source references.
-- Report download options.
-- Business recommendations.
-- Formatted explanations and code blocks.
-
-Conversation history enables users to continue previous discussions.
+- Floating assistant launcher.
+- Resizable docked chat panel.
+- Expanded full-workspace experience.
+- Persistent conversation history.
+- New conversation creation.
+- Conversation search and management.
+- Message regeneration.
+- Copy functionality.
+- Formatted Markdown responses.
+- Syntax-highlighted code blocks.
+- KPI cards and analytical visualizations.
+- Evidence indicators and source references.
+- Report download cards.
 
 ---
 
-## AI and RAG Architecture
+## AI Analyst & Document RAG
 
-RevenueLens incorporates a dedicated Python-based AI service built using **FastAPI**.
+RevenueLens includes a dedicated AI Analyst powered by a Python-based FastAPI service.
 
-The AI service combines document retrieval, language model generation, business intelligence tools, and multi-agent orchestration.
+The system implements Retrieval-Augmented Generation (RAG) to allow users to upload business documents and ask natural-language questions grounded in their contents.
 
-### Retrieval-Augmented Generation (RAG)
-
-The document intelligence pipeline allows users to upload business documents and ask questions based on their contents.
-
-Supported document formats:
+### Supported Document Formats
 
 - PDF.
 - DOCX.
 - TXT.
 
-#### RAG Processing Pipeline
+### RAG Processing Pipeline
 
 1. **Document Upload:** Users upload business documents through the application.
-2. **Text Extraction:** Text is extracted from the uploaded document.
-3. **Text Chunking:** Extracted content is divided into smaller chunks.
-4. **Embedding Generation:** Sentence Transformers generate vector embeddings.
-5. **Vector Storage:** Embeddings and associated metadata are stored in ChromaDB.
+2. **Text Extraction:** Document content is extracted using supported document-processing libraries.
+3. **Text Chunking:** Extracted content is divided into smaller chunks for retrieval.
+4. **Embedding Generation:** Sentence Transformers generate semantic vector embeddings.
+5. **Vector Storage:** Embeddings and metadata are stored in ChromaDB.
 6. **Semantic Retrieval:** Relevant document chunks are retrieved based on the user's question.
-7. **Context Construction:** Retrieved content is provided as context to the language model.
-8. **Response Generation:** Google Gemini generates a context-aware response.
-9. **Source Attribution:** Relevant document references and page information are returned where available.
+7. **Context Construction:** Retrieved information is supplied to the language model.
+8. **Response Generation:** Google Gemini generates context-aware answers.
+9. **Source Attribution:** Relevant document references and available page information are returned with responses.
 
-#### RAG Technologies
+### RAG Technology Stack
 
 | Component | Technology |
 |---|---|
 | API Framework | FastAPI |
+| Programming Language | Python |
 | Embedding Model | Sentence Transformers |
 | Vector Database | ChromaDB |
 | Language Model | Google Gemini |
-| Document Processing | PDF, DOCX, TXT |
+| Document Processing | PyMuPDF, python-docx |
+| Persistent Metadata | SQLite |
 | Backend Integration | Spring Boot REST APIs |
 
-The retrieval layer uses user and business metadata to maintain document-level isolation.
+### Document Intelligence Capabilities
+
+- Natural-language document querying.
+- Business report summarization.
+- Financial information extraction.
+- Context-aware document research.
+- Semantic document retrieval.
+- Source and page references.
+- User and business-scoped document isolation.
 
 ---
 
-## Agentic AI and Multi-Agent Orchestration
+## Multi-Agent AI Architecture
 
-RevenueLens extends conventional question-answering through a LangGraph-powered multi-agent architecture.
+RevenueLens incorporates a LangGraph-powered multi-agent architecture to support specialized business analysis and document intelligence.
 
-Instead of relying on one generic response-generation workflow, requests can be routed to specialized agents based on their requirements.
+Instead of relying entirely on one generic response-generation workflow, requests can be routed to specialized agents according to their analytical requirements.
 
-### Agent Architecture
+### AI Agent Responsibilities
 
 | Agent / Specialist | Responsibility |
 |---|---|
-| Orchestrator | Coordinates the request and agent execution |
-| Revenue Analyst | Analyzes revenue metrics and trends |
-| Product Intelligence | Evaluates product performance and categories |
-| Customer Intelligence | Analyzes customer behavior and segments |
-| Regional Intelligence | Examines regional performance |
-| Strategy Advisor | Provides forecasting, anomaly insights, and business recommendations |
-| Document Research | Retrieves relevant information from uploaded documents |
-| Action Agent | Handles supported report preparation workflows |
+| Orchestrator Agent | Coordinates request processing and agent execution |
+| Revenue Analyst Agent | Analyzes revenue metrics and trends |
+| Product Intelligence Agent | Evaluates product performance and categories |
+| Customer Intelligence Agent | Analyzes customer behavior and segments |
+| Regional Intelligence Agent | Examines geographical sales performance |
+| Strategy Advisor Agent | Provides forecasting, anomaly insights, and business recommendations |
+| Document Research Agent | Retrieves relevant information from uploaded documents |
 
-### Agentic Execution Workflow
+RevenueLens Copilot also includes an action/report preparation workflow for supported report-generation requests.
+
+### Agent Execution Workflow
 
 1. Receive the user's request.
-2. Classify the request and determine its required capabilities.
-3. Select the relevant specialist agents.
-4. Execute appropriate tools through controlled server-side functions.
+2. Classify the request and identify the required capabilities.
+3. Select the relevant agents and processing workflow.
+4. Execute predefined business intelligence or document retrieval tools.
 5. Inspect structured tool results.
-6. Pass relevant information between agents.
-7. Synthesize evidence-based findings.
-8. Return the response with relevant visualizations, sources, and evidence indicators.
+6. Pass relevant results between agents.
+7. Synthesize findings using the available evidence.
+8. Return the final response with relevant explanations, visualizations, and source references.
 
 ### Tool-Based Intelligence
 
-The agent system uses defined business tools to retrieve and analyze information.
+The agent system uses controlled server-side tools to retrieve and analyze business information.
 
 Examples include:
 
@@ -319,15 +359,55 @@ Examples include:
 - Revenue period comparison.
 - Transaction status analysis.
 - Product performance analysis.
-- Customer segmentation.
+- Customer analytics and segmentation.
+- Customer purchase history.
 - Regional performance analysis.
-- Document search.
-- Revenue forecasting.
+- Document listing and semantic search.
+- Historical revenue forecasting.
 - Business anomaly detection.
 - Business Pulse retrieval.
 - Report preparation.
 
-The system is designed to use actual tool results rather than relying solely on language model assumptions.
+The architecture is designed to use actual tool execution results rather than relying solely on language model assumptions.
+
+---
+
+## Business Intelligence & Analytics
+
+RevenueLens provides multiple analytical capabilities to help users understand different aspects of business performance.
+
+| Analytics Area | Description |
+|---|---|
+| Revenue Analytics | Understand revenue generation and growth patterns |
+| Profitability Analysis | Evaluate gross profit and profit margins |
+| Product Analytics | Identify high-performing and underperforming products |
+| Customer Analytics | Understand purchasing behavior and customer segments |
+| Regional Analytics | Compare geographical sales performance |
+| Transaction Analytics | Examine transaction status and patterns |
+| Trend Analysis | Identify historical business trends |
+| Comparative Analytics | Compare business performance across periods |
+| Forecasting | Estimate future revenue using historical data |
+| Anomaly Detection | Identify unusual business patterns |
+
+### Forecasting
+
+RevenueLens supports historical revenue-based forecasting using an Ordinary Least Squares (OLS) approach.
+
+The forecasting workflow uses available historical revenue information to estimate future performance and provide analytical context.
+
+### Anomaly Detection
+
+The platform identifies potentially unusual business conditions, including:
+
+- Revenue fluctuations.
+- Unusual transaction values.
+- Product sales declines.
+- Low inventory.
+- Pending and cancelled transaction patterns.
+- Customer inactivity.
+- Regional performance variations.
+
+These insights help users identify business conditions that may require further investigation.
 
 ---
 
@@ -337,59 +417,76 @@ The system is designed to use actual tool results rather than relying solely on 
 
 | Technology | Usage |
 |---|---|
-| React.js | Frontend application |
+| React 19 | Frontend application |
 | JavaScript | Application logic |
 | CSS | Responsive interface styling |
 | React Router | Client-side navigation |
 | Axios | API communication |
 | Recharts | Business analytics visualizations |
 | Lucide React | Interface icons |
+| React Markdown | Formatted AI responses |
+| React Toastify | Notifications |
 
 ### Backend
 
 | Technology | Usage |
 |---|---|
 | Java 17 | Backend programming language |
-| Spring Boot | Main backend framework |
+| Spring Boot 4.2.0 | Main backend framework |
 | Spring Security | Authentication and authorization |
 | JWT | Secure authentication |
+| BCrypt | Password hashing |
 | Spring Data JPA | Database persistence |
-| REST APIs | Frontend and service integration |
+| Apache Commons CSV | CSV processing |
+| Apache POI | Excel report generation |
 | Maven | Dependency and build management |
-| MySQL | Relational database |
+| REST APIs | Frontend and service integration |
 
-### AI and Machine Learning
+### Database
 
 | Technology | Usage |
 |---|---|
-| Python | AI service development |
+| MySQL 8+ | Primary relational database |
+| SQLite | Persistent RAG metadata |
+| ChromaDB | Vector storage and semantic retrieval |
+
+### AI & Machine Learning
+
+| Technology | Usage |
+|---|---|
+| Python 3.10+ | AI service development |
 | FastAPI | AI service API framework |
+| Uvicorn | ASGI server |
 | Google Gemini | Language model generation |
 | LangGraph | Multi-agent orchestration |
+| LangChain Core | Tool and agent abstractions |
 | Sentence Transformers | Text embeddings |
-| ChromaDB | Vector storage and retrieval |
+| Scikit-learn | Statistical and machine learning utilities |
 | NumPy | Numerical operations |
 | Pandas | Data processing |
-| Scikit-learn | Statistical and machine learning utilities |
+| PyMuPDF | PDF text extraction |
+| python-docx | DOCX document processing |
 
-### Development and Deployment Tools
+### Development Tools
 
 - Git and GitHub.
 - Visual Studio Code.
 - Postman.
 - MySQL Workbench.
 - Node.js and npm.
-- Maven.
+- Apache Maven.
 
 ---
 
 ## System Architecture
 
-RevenueLens follows a modular architecture that separates the frontend, core backend, database, and AI processing service.
+RevenueLens follows a modular architecture that separates the frontend, core backend, relational database, and AI processing service.
+
+### Architecture Overview
 
 ```mermaid
 flowchart TB
-    U[User] --> FE[React Frontend]
+    USER[User] --> FE[React Frontend]
 
     FE --> SB[Spring Boot Backend]
 
@@ -399,7 +496,8 @@ flowchart TB
 
     SB --> RAG[FastAPI AI Service]
 
-    RAG --> ROUTER[Request Router]
+    RAG --> ROUTER[Copilot Request Router]
+
     ROUTER --> GENERAL[General AI]
     ROUTER --> GRAPH[LangGraph Agent System]
 
@@ -415,8 +513,9 @@ flowchart TB
 
     TOOLS --> SB
     RAG --> SB
+
     SB --> FE
-    FE --> U
+    FE --> USER
 ```
 
 ### Service Responsibilities
@@ -425,11 +524,12 @@ flowchart TB
 - User interface and navigation.
 - Business workspace interaction.
 - Dashboard and analytics visualization.
-- Data imports and report access.
+- Product, customer, and transaction management.
+- CSV data imports.
 - RevenueLens Copilot interface.
 
 **Spring Boot Backend**
-- User authentication and authorization.
+- Authentication and authorization.
 - Business workspace management.
 - Product, customer, and transaction operations.
 - Business analytics APIs.
@@ -451,12 +551,12 @@ flowchart TB
 - Product and customer information.
 - Sales transactions.
 - Copilot conversations and messages.
-- Other persistent application data.
+- Persistent application data.
 
 **ChromaDB**
 - Document embeddings.
 - Semantic document retrieval.
-- Business-scoped document metadata.
+- User and business-scoped document metadata.
 
 ---
 
@@ -473,10 +573,11 @@ RevenueLens/
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── copilot/
-│   │   │   ├── dashboard/
-│   │   │   ├── layout/
-│   │   │   └── ...
+│   │   │   ├── charts/
+│   │   │   ├── common/
+│   │   │   └── layout/
 │   │   ├── context/
+│   │   ├── pages/
 │   │   ├── services/
 │   │   ├── utils/
 │   │   ├── App.js
@@ -486,12 +587,16 @@ RevenueLens/
 ├── rag-service/
 │   ├── app/
 │   │   ├── agents/
-│   │   ├── ...
+│   │   │   ├── state.py
+│   │   │   ├── orchestrator.py
+│   │   │   ├── specialists.py
+│   │   │   └── graph.py
 │   │   ├── copilot_agent.py
+│   │   ├── gemini_client.py
+│   │   ├── rag_store.py
 │   │   ├── tools.py
 │   │   └── main.py
 │   ├── tests/
-│   ├── data/
 │   ├── requirements.txt
 │   └── .env.example
 │
@@ -503,6 +608,7 @@ RevenueLens/
 │   │   │   ├── copilot/
 │   │   │   ├── dto/
 │   │   │   ├── entity/
+│   │   │   ├── exception/
 │   │   │   ├── repository/
 │   │   │   └── service/
 │   │   └── resources/
@@ -520,7 +626,7 @@ RevenueLens/
 
 RevenueLens uses MySQL as its primary relational database.
 
-The database supports business workspace isolation and structured relationships between application entities.
+The database supports multiple business workspaces and maintains structured relationships between application entities.
 
 ### Core Data Domains
 
@@ -528,13 +634,13 @@ The database supports business workspace isolation and structured relationships 
 |---|---|
 | Users | Authentication and user information |
 | Businesses | Business workspace records |
-| Products | Product details, categories, prices, and inventory |
+| Products | Product names, SKUs, categories, prices, and stock |
 | Customers | Individual and business customer information |
 | Sales Transactions | Sales records and transaction attributes |
 | Copilot Conversations | Persistent AI conversation history |
 | Copilot Messages | Individual conversation messages and metadata |
 
-The AI document retrieval layer uses ChromaDB separately from the relational database.
+The document retrieval layer uses ChromaDB for vector storage and SQLite for persistent RAG metadata.
 
 ---
 
@@ -547,34 +653,42 @@ Follow the steps below to run RevenueLens locally.
 Install the following:
 
 - Java Development Kit 17.
-- Maven.
+- Apache Maven.
 - Node.js and npm.
-- Python 3.10 or compatible project-supported version.
-- MySQL Server.
+- Python 3.10 or a compatible supported version.
+- MySQL Server 8+.
 - Git.
 
 ### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/namii07/RevenueLens.git
+
 cd RevenueLens
 ```
 
-### 2. Configure MySQL
+### 2. Create the MySQL Database
 
-Create the database:
+Open MySQL Workbench or a MySQL terminal and execute:
 
 ```sql
-CREATE DATABASE revenuelens;
+CREATE DATABASE IF NOT EXISTS revenuelens;
 ```
 
-Ensure that your MySQL server is running and that your database user has the required permissions.
+Apply the schema verification and migration script:
+
+```powershell
+cmd /c "mysql -h localhost -u root -p revenuelens < database\schema_verify_and_migrate.sql"
+```
+
+Replace `root` with your MySQL username if required.
 
 ### 3. Configure Environment Variables
 
-Create a local `.env` file in the project root using `.env.example` as a reference.
+Create local environment files using the provided examples:
 
-Also create `rag-service/.env` using `rag-service/.env.example`.
+- Root `.env.example` → `.env`
+- `rag-service/.env.example` → `rag-service/.env`
 
 Configure your local values for:
 
@@ -583,16 +697,16 @@ Configure your local values for:
 - Gemini API key.
 - AI service URL.
 - Internal AI service authentication token.
-- Other variables required by the application.
+- ChromaDB storage configuration.
+- Other required service settings.
 
-**Never commit `.env` files, database passwords, API keys, or signing secrets to GitHub.**
-
-Use the actual variable names specified in the example environment files.
+Never commit `.env` files, database passwords, API keys, or signing secrets to GitHub.
 
 ### 4. Set Up the Frontend
 
-```bash
+```powershell
 cd frontend
+
 npm install
 ```
 
@@ -614,11 +728,53 @@ If your environment already uses a virtual environment named `venv`, activate th
 
 ---
 
+## Environment Configuration
+
+### Root `.env`
+
+Use the variable names provided in the root `.env.example`.
+
+The configuration includes:
+
+```env
+DB_PASSWORD=your_mysql_password
+JWT_SECRET=your_secure_jwt_secret
+RAG_SERVICE_URL=http://localhost:8001
+RAG_SERVICE_TOKEN=your_shared_internal_service_token
+ENABLE_MULTI_AGENT_ORCHESTRATOR=true
+```
+
+### `rag-service/.env`
+
+Use the variable names provided in `rag-service/.env.example`.
+
+The AI service configuration includes:
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=your_configured_gemini_model
+RAG_SERVICE_TOKEN=your_shared_internal_service_token
+CHROMA_PERSIST_DIRECTORY=./data/chroma
+SQLITE_DATABASE=./data/rag.sqlite3
+EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+ALLOWED_FILE_TYPES=pdf,docx,txt
+MAX_UPLOAD_SIZE_MB=10
+CORS_ORIGINS=http://localhost:8082
+SPRING_BACKEND_URL=http://localhost:8082
+ENABLE_MULTI_AGENT_ORCHESTRATOR=true
+```
+
+**Important:** The `RAG_SERVICE_TOKEN` configured in the root `.env` and `rag-service/.env` must match.
+
+Keep all credentials local and out of version control.
+
+---
+
 ## Running the Application
 
 RevenueLens consists of three independently running services.
 
-Open three separate terminals.
+Open three separate PowerShell terminals.
 
 ### Terminal 1 — FastAPI AI Service
 
@@ -630,25 +786,25 @@ cd D:\Projects\RevenueLens\revenuelens\rag-service
 uvicorn app.main:app --host 0.0.0.0 --port 8001
 ```
 
-AI service:
+AI Service:
 
-```text
-http://localhost:8001
-```
+`http://localhost:8001`
+
+FastAPI API Documentation:
+
+`http://localhost:8001/docs`
 
 ### Terminal 2 — Spring Boot Backend
 
 ```powershell
 cd D:\Projects\RevenueLens\revenuelens
 
-mvn spring-boot:run "-Dmaven.repo.local=C:\maven-test-repo"
+mvn spring-boot:run
 ```
 
 Backend:
 
-```text
-http://localhost:8082
-```
+`http://localhost:8082`
 
 ### Terminal 3 — React Frontend
 
@@ -660,24 +816,22 @@ npm start
 
 Frontend:
 
-```text
-http://localhost:3000
-```
+`http://localhost:3000`
 
-Once all services are running, open the frontend and register or sign in to access RevenueLens.
+Once all three services are running, open the frontend in your browser and register or sign in to access RevenueLens.
 
 ---
 
 ## API Architecture
 
-The application uses REST-based communication between its frontend and backend services.
+RevenueLens uses REST-based communication between its frontend and backend services.
 
 ### Core Backend API Areas
 
 | API Area | Responsibility |
 |---|---|
 | Authentication | Registration, login, and authentication |
-| Businesses | Workspace management |
+| Businesses | Business workspace management |
 | Products | Product operations |
 | Customers | Customer operations |
 | Transactions | Sales transaction management |
@@ -685,71 +839,81 @@ The application uses REST-based communication between its frontend and backend s
 | Dashboard | Business KPI retrieval |
 | Analytics | Business performance analysis |
 | Reports | Business report generation |
-| Copilot | AI conversation and history management |
+| AI Analyst | Document-based AI interactions |
+| Copilot | AI conversations and history management |
 | Internal Analytics | Controlled internal AI analytics operations |
 
-### AI Service
+### FastAPI AI Service
 
-The FastAPI service exposes endpoints for AI processing, document operations, and Copilot workflows.
+The FastAPI service handles AI processing, document operations, and Copilot workflows.
 
 The main backend communicates with the AI service through controlled service-to-service requests.
 
-For API exploration, check the FastAPI documentation when the service is running:
+Explore the available endpoints through the FastAPI documentation:
 
-```text
-http://localhost:8001/docs
-```
+`http://localhost:8001/docs`
 
 ---
 
-## Security and Data Isolation
+## Security & Data Isolation
 
-Security is an important part of RevenueLens because business analytics and uploaded documents may contain sensitive information.
+RevenueLens incorporates security mechanisms to protect business information and maintain workspace isolation.
 
-The platform incorporates:
+Key security considerations include:
 
 - JWT-based authentication.
 - Spring Security authorization.
+- BCrypt password hashing.
 - Server-side identity resolution.
 - Business ownership validation.
-- Business-scoped data access.
+- Business-scoped database access.
 - User and business metadata filters for document retrieval.
 - Controlled internal AI service communication.
 - Restricted business intelligence tool execution.
-- Protection against cross-user and cross-business data access.
 - Conversation-to-business context validation.
+- Cross-user and cross-business access protection.
+- Prompt injection safeguards.
+- Confirmation workflows for consequential actions.
 
-The AI system is designed to use predefined tools rather than granting the language model unrestricted database access.
-
-Consequential operations are subject to controlled authorization and confirmation workflows.
+The AI system uses predefined business intelligence tools rather than granting the language model unrestricted database access.
 
 ---
 
 ## Testing
 
-RevenueLens includes testing across its frontend, backend, and AI service.
+RevenueLens includes testing across the frontend, backend, and AI service.
 
-### Frontend Testing
+### Python AI Service Tests
 
-```bash
-cd frontend
-npm test
+From the `rag-service/` directory:
+
+```powershell
+python -m unittest discover -s tests -v
 ```
 
-### Backend Testing
+### Spring Boot Tests
 
-```bash
+From the project root:
+
+```powershell
 mvn test
 ```
 
-### AI Service Testing
+### React Frontend Tests
 
-```bash
-cd rag-service
-pytest -q
+From the `frontend/` directory:
+
+```powershell
+npm test -- --watchAll=false
 ```
 
-Testing should cover:
+### React Production Build
+
+```powershell
+npm run build
+```
+
+Testing areas include:
 
 - Authentication and authorization.
 - Business workspace isolation.
@@ -773,14 +937,14 @@ Potential future improvements include:
 
 - Streaming AI responses.
 - Advanced forecasting models.
-- More comprehensive financial analytics.
-- Customizable business KPI dashboards.
-- Advanced customer churn prediction.
-- Automated scheduled business reports.
-- Enhanced data visualization.
+- Enhanced financial analytics.
+- Customizable KPI dashboards.
+- Customer churn prediction.
+- Scheduled automated business reports.
+- Advanced business benchmarking.
 - Additional document formats.
-- Business benchmarking.
-- More extensive automated integration testing.
+- Expanded anomaly detection capabilities.
+- More comprehensive automated integration testing.
 
 ---
 
@@ -792,10 +956,10 @@ GitHub: [namii07](https://github.com/namii07)
 
 ---
 
-## Project Summary
+## RevenueLens
+
+**Turning Business Data into Intelligent Decisions.**
 
 RevenueLens brings together full-stack development, business intelligence, document intelligence, and agentic AI into a unified business analytics platform.
 
-By integrating React, Spring Boot, FastAPI, MySQL, Google Gemini, ChromaDB, Sentence Transformers, and LangGraph, the platform aims to make business data more accessible, understandable, and actionable.
-
-**RevenueLens — Turning Business Data into Intelligent Decisions.**
+By integrating React, Spring Boot, FastAPI, MySQL, Google Gemini, ChromaDB, Sentence Transformers, and LangGraph, RevenueLens aims to make business information more accessible, understandable, and actionable.
